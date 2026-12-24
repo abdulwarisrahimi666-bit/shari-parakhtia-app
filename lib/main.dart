@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +12,69 @@ void main() async {
 
 enum AppLang { ps, fa, en }
 
+const List<String> worldCurrencies = [
+  'AFN (افغاني)',
+  'USD (ډالر)',
+  'PKR (کلدارې)',
+  'IRR (تومان)',
+  'AED (درهم)',
+  'SAR (ریال)',
+  'EUR (یورو)',
+  'GBP (پونډ)',
+  'INR (روپۍ)',
+  'TRY (لیره)',
+  'CAD (کاناډايي ډالر)',
+  'AUD (آسټرالیایي ډالر)',
+];
+
+const List<String> afghanProvinces = [
+  'کندهار (Kandahar)',
+  'کابل (Kabul)',
+  'هرات (Herat)',
+  'بلخ / مزار (Balkh)',
+  'ننګرهار / جلال اباد (Nangarhar)',
+  'هلمند (Helmand)',
+  'زابل (Zabul)',
+  'اروزګان (Urozgan)',
+  'غزني (Ghazni)',
+  'پکتیا (Paktia)',
+  'پکتیکا (Paktika)',
+  'خوست (Khost)',
+  'لوګر (Logar)',
+  'میدان وردګ (Wardak)',
+  'بامیان (Bamyan)',
+  'دایکندي (Daykundi)',
+  'غور (Ghor)',
+  'فراه (Farah)',
+  'نیمروز (Nimroz)',
+  'بادغیس (Badghis)',
+  'فاریاب (Faryab)',
+  'جوزجان (Jowzjan)',
+  'سرپل (Sar-e Pol)',
+  'سمنګان (Samangan)',
+  'کندز (Kunduz)',
+  'تخار (Takhar)',
+  'بدخشان (Badakhshan)',
+  'بغلان (Baghlan)',
+  'پروان (Parwan)',
+  'کاپیسا (Kapisa)',
+  'پنجشیر (Panjshir)',
+  'لغمان (Laghman)',
+  'کونړ (Kunar)',
+  'نورستان (Nuristan)',
+];
+
+const List<String> areaUnits = [
+  'متر مربع (m²)',
+  'متر (m)',
+  'بسوه (Biswa)',
+  'جریب (Jerib)',
+  'هکتار (Hectare)',
+  'فوټ مربع (sq ft)',
+  'ګز مربع (sq yd)',
+  'نمره / پلاټ (Plot)',
+];
+
 class ShariParakhtiaApp extends StatefulWidget {
   const ShariParakhtiaApp({super.key});
 
@@ -22,7 +84,7 @@ class ShariParakhtiaApp extends StatefulWidget {
 
 class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
   AppLang currentLang = AppLang.ps;
-  bool isDarkMode = false;
+  ThemeMode themeMode = ThemeMode.light;
 
   void changeLang(AppLang lang) {
     setState(() {
@@ -32,7 +94,7 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
 
   void toggleTheme() {
     setState(() {
-      isDarkMode = !isDarkMode;
+      themeMode = themeMode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
     });
   }
 
@@ -45,7 +107,7 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Shari Parakhtia',
-      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      themeMode: themeMode,
       theme: ThemeData(
         brightness: Brightness.light,
         colorScheme: ColorScheme.fromSeed(
@@ -64,8 +126,7 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
           secondary: gold,
           brightness: Brightness.dark,
         ),
-        scaffoldBackgroundColor: const Color(0xFF12161F),
-        cardColor: const Color(0xFF1C2331),
+        scaffoldBackgroundColor: const Color(0xFF121212),
         useMaterial3: true,
         fontFamily: 'Roboto',
       ),
@@ -73,9 +134,9 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
         textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
         child: InternetGate(
           lang: currentLang,
+          themeMode: themeMode,
           onLangChanged: changeLang,
-          isDarkMode: isDarkMode,
-          onToggleTheme: toggleTheme,
+          onThemeToggled: toggleTheme,
         ),
       ),
     );
@@ -84,16 +145,16 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
 
 class InternetGate extends StatefulWidget {
   final AppLang lang;
+  final ThemeMode themeMode;
   final ValueChanged<AppLang> onLangChanged;
-  final bool isDarkMode;
-  final VoidCallback onToggleTheme;
+  final VoidCallback onThemeToggled;
 
   const InternetGate({
     super.key,
     required this.lang,
+    required this.themeMode,
     required this.onLangChanged,
-    required this.isDarkMode,
-    required this.onToggleTheme,
+    required this.onThemeToggled,
   });
 
   @override
@@ -101,126 +162,84 @@ class InternetGate extends StatefulWidget {
 }
 
 class _InternetGateState extends State<InternetGate> {
-  bool? hasInternet;
-  Timer? _timer;
+  bool checking = true;
+  bool hasInternet = false;
 
   @override
   void initState() {
     super.initState();
-    checkConnection();
-    _timer = Timer.periodic(const Duration(seconds: 6), (_) => checkConnection());
+    checkInternet();
   }
 
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> checkConnection() async {
+  Future<void> checkInternet() async {
+    setState(() => checking = true);
     try {
       final result = await InternetAddress.lookup('google.com')
-          .timeout(const Duration(seconds: 4));
-      final connected = result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-      if (mounted && hasInternet != connected) {
-        setState(() => hasInternet = connected);
+          .timeout(const Duration(seconds: 5));
+      if (result.isNotEmpty && result[0].rawAddress.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            hasInternet = true;
+            checking = false;
+          });
+        }
+        return;
       }
-    } catch (_) {
-      if (mounted && hasInternet != false) {
-        setState(() => hasInternet = false);
-      }
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        hasInternet = false;
+        checking = false;
+      });
     }
-  }
-
-  String tr(String ps, String fa, String en) {
-    if (widget.lang == AppLang.ps) return ps;
-    if (widget.lang == AppLang.fa) return fa;
-    return en;
   }
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF0F2942);
-    const gold = Color(0xFFD4AF37);
-
-    if (hasInternet == null) {
+    if (checking) {
       return const Scaffold(
-        backgroundColor: navy,
-        body: Center(
-          child: CircularProgressIndicator(color: gold),
-        ),
+        body: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (hasInternet == false) {
+    if (!hasInternet) {
       return Scaffold(
-        appBar: AppBar(
-          backgroundColor: navy,
-          foregroundColor: Colors.white,
-          title: Text(tr('ښاري پراختيا', 'شهری پراختیا', 'Shari Parakhtia')),
-          actions: [
-            IconButton(
-              onPressed: widget.onToggleTheme,
-              tooltip: widget.isDarkMode ? 'Light Mode' : 'Dark Mode',
-              icon: Icon(
-                widget.isDarkMode ? Icons.light_mode : Icons.dark_mode,
-                color: gold,
-              ),
-            ),
-          ],
-        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.wifi_off_rounded, size: 84, color: Colors.redAccent),
+                const Icon(Icons.wifi_off, size: 80, color: Colors.redAccent),
                 const SizedBox(height: 16),
                 Text(
-                  tr(
-                    'انټرنیټ نشته!',
-                    'انترنت وصل نیست!',
-                    'No Internet Connection!',
-                  ),
-                  style: TextStyle(
+                  widget.lang == AppLang.ps
+                      ? 'انټرنیټ نشته!'
+                      : (widget.lang == AppLang.fa
+                          ? 'انترنت وصل نیست!'
+                          : 'No Internet Connection!'),
+                  style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: widget.isDarkMode ? Colors.white : navy,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Text(
-                  tr(
-                    'دا اپلیکیشن یوازې په انټرنیټ سره کار کوي. مهرباني وکړئ خپل انټرنیټ چالان کړئ او بیا هڅه وکړئ.',
-                    'این اپلیکیشن تنها با انترنت کار می‌کند. لطفاً انترنت خود را روشن کنید و دوباره تلاش نمایید.',
-                    'This app requires an active internet connection. Please turn on your internet and try again.',
-                  ),
+                  widget.lang == AppLang.ps
+                      ? 'دا اپلیکیشن یوازې په انټرنیټ کار کوي. مهرباني وکړئ خپل انټرنیټ چالان کړئ.'
+                      : (widget.lang == AppLang.fa
+                          ? 'این اپلیکیشن فقط با انترنت کار میکند. لطفاً انترنت خود را روشن کنید.'
+                          : 'This app requires an active internet connection to load live properties.'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 15,
-                    color: widget.isDarkMode ? Colors.white70 : Colors.black54,
-                    height: 1.5,
-                  ),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: navy,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () {
-                    setState(() => hasInternet = null);
-                    checkConnection();
-                  },
+                  onPressed: checkInternet,
                   icon: const Icon(Icons.refresh),
                   label: Text(
-                    tr('بیا هڅه وکړئ', 'تلاش مجدد', 'Try Again'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    widget.lang == AppLang.ps
+                        ? 'بیا هڅه وکړئ'
+                        : (widget.lang == AppLang.fa ? 'تلاش مجدد' : 'Retry'),
                   ),
                 ),
               ],
@@ -230,128 +249,360 @@ class _InternetGateState extends State<InternetGate> {
       );
     }
 
-    return MainScreen(
+    return AuthGate(
       lang: widget.lang,
+      themeMode: widget.themeMode,
       onLangChanged: widget.onLangChanged,
-      isDarkMode: widget.isDarkMode,
-      onToggleTheme: widget.onToggleTheme,
+      onThemeToggled: widget.onThemeToggled,
     );
   }
 }
 
-class PropertyItem {
-  final String docId;
-  final String id;
-  final String titlePs;
-  final String titleFa;
-  final String titleEn;
-  final String catKey;
-  final String dealPs;
-  final String dealFa;
-  final String dealEn;
-  final String price;
-  final String locationPs;
-  final String locationFa;
-  final String locationEn;
-  final String area;
-  final String rooms;
-  final String docPs;
-  final String docFa;
-  final String docEn;
-  final String descPs;
-  final String descFa;
-  final String descEn;
+class AuthGate extends StatefulWidget {
+  final AppLang lang;
+  final ThemeMode themeMode;
+  final ValueChanged<AppLang> onLangChanged;
+  final VoidCallback onThemeToggled;
 
-  const PropertyItem({
-    this.docId = '',
-    required this.id,
-    required this.titlePs,
-    required this.titleFa,
-    required this.titleEn,
-    required this.catKey,
-    required this.dealPs,
-    required this.dealFa,
-    required this.dealEn,
-    required this.price,
-    required this.locationPs,
-    required this.locationFa,
-    required this.locationEn,
-    required this.area,
-    required this.rooms,
-    required this.docPs,
-    required this.docFa,
-    required this.docEn,
-    required this.descPs,
-    required this.descFa,
-    required this.descEn,
+  const AuthGate({
+    super.key,
+    required this.lang,
+    required this.themeMode,
+    required this.onLangChanged,
+    required this.onThemeToggled,
   });
 
-  factory PropertyItem.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
-    return PropertyItem(
-      docId: doc.id,
-      id: data['id'] ?? 'SP-NEW',
-      titlePs: data['titlePs'] ?? '',
-      titleFa: data['titleFa'] ?? data['titlePs'] ?? '',
-      titleEn: data['titleEn'] ?? data['titlePs'] ?? '',
-      catKey: data['catKey'] ?? 'house',
-      dealPs: data['dealPs'] ?? 'د خرڅلاو لپاره',
-      dealFa: data['dealFa'] ?? 'برای فروش',
-      dealEn: data['dealEn'] ?? 'For Sale',
-      price: data['price'] ?? '',
-      locationPs: data['locationPs'] ?? '',
-      locationFa: data['locationFa'] ?? data['locationPs'] ?? '',
-      locationEn: data['locationEn'] ?? data['locationPs'] ?? '',
-      area: data['area'] ?? '',
-      rooms: data['rooms'] ?? '',
-      docPs: data['docPs'] ?? 'شرعي قباله',
-      docFa: data['docFa'] ?? 'قباله شرعی',
-      docEn: data['docEn'] ?? 'Official Deed',
-      descPs: data['descPs'] ?? '',
-      descFa: data['descFa'] ?? data['descPs'] ?? '',
-      descEn: data['descEn'] ?? data['descPs'] ?? '',
-    );
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  Map<String, dynamic>? currentUser;
+  bool isLoginMode = true;
+  bool isLoading = false;
+
+  final nameCtrl = TextEditingController();
+  final phoneCtrl = TextEditingController();
+  final passCtrl = TextEditingController();
+
+  String tr(String ps, String fa, String en) {
+    if (widget.lang == AppLang.ps) return ps;
+    if (widget.lang == AppLang.fa) return fa;
+    return en;
   }
 
-  IconData get icon {
-    switch (catKey) {
-      case 'apartment':
-        return Icons.apartment;
-      case 'commercial':
-        return Icons.store_mall_directory;
-      case 'land':
-        return Icons.landscape;
-      case 'construction':
-        return Icons.engineering;
-      default:
-        return Icons.villa;
+  Future<void> handleAuth() async {
+    final phone = phoneCtrl.text.trim();
+    final pass = passCtrl.text.trim();
+    final name = nameCtrl.text.trim();
+
+    if (phone.isEmpty || pass.isEmpty || (!isLoginMode && name.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(tr(
+            'مهرباني وکړئ ټولې خانې ډکې کړئ',
+            'لطفاً تمام خانه‌ها را پر کنید',
+            'Please fill all fields',
+          )),
+        ),
+      );
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      final usersRef = FirebaseFirestore.instance.collection('app_users');
+
+      if (isLoginMode) {
+        final doc = await usersRef.doc(phone).get();
+        if (!doc.exists) {
+          throw tr(
+            'دا حساب شتون نلري، لومړی Sign Up وکړئ',
+            'این حساب وجود ندارد، اول ثبت نام کنید',
+            'Account not found, please Sign Up first',
+          );
+        }
+        final data = doc.data()!;
+        if (data['password'] != pass) {
+          throw tr(
+            'پاسورډ غلط دی!',
+            'رمز عبور اشتباه است!',
+            'Incorrect password!',
+          );
+        }
+        if (mounted) {
+          setState(() {
+            currentUser = data;
+          });
+        }
+      } else {
+        final existing = await usersRef.doc(phone).get();
+        if (existing.exists) {
+          throw tr(
+            'دا شماره یا ایمیل مخکې ثبت شوی دی',
+            'این شماره قبلاً ثبت شده است',
+            'This account is already registered',
+          );
+        }
+
+        // Check if any admin exists yet; if none, the very first user becomes Super Admin!
+        final adminsQuery =
+            await usersRef.where('isAdmin', isEqualTo: true).limit(1).get();
+        final bool makeAdmin = adminsQuery.docs.isEmpty;
+
+        final newUser = {
+          'name': name,
+          'phone': phone,
+          'password': pass,
+          'isAdmin': makeAdmin,
+          'isSuperAdmin': makeAdmin,
+          'createdAt': FieldValue.serverTimestamp(),
+        };
+
+        await usersRef.doc(phone).set(newUser);
+        if (mounted) {
+          setState(() {
+            currentUser = newUser;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Colors.red,
+            content: Text(e.toString()),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
-  String title(AppLang l) =>
-      l == AppLang.ps ? titlePs : (l == AppLang.fa ? titleFa : titleEn);
-  String deal(AppLang l) =>
-      l == AppLang.ps ? dealPs : (l == AppLang.fa ? dealFa : dealEn);
-  String location(AppLang l) =>
-      l == AppLang.ps ? locationPs : (l == AppLang.fa ? locationFa : locationEn);
-  String doc(AppLang l) =>
-      l == AppLang.ps ? docPs : (l == AppLang.fa ? docFa : docEn);
-  String desc(AppLang l) =>
-      l == AppLang.ps ? descPs : (l == AppLang.fa ? descFa : descEn);
+  void logout() {
+    setState(() {
+      currentUser = null;
+      passCtrl.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (currentUser != null) {
+      return MainScreen(
+        user: currentUser!,
+        lang: widget.lang,
+        themeMode: widget.themeMode,
+        onLangChanged: widget.onLangChanged,
+        onThemeToggled: widget.onThemeToggled,
+        onLogout: logout,
+      );
+    }
+
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: navy,
+        foregroundColor: Colors.white,
+        title: Text(tr('ښاري پراختيا', 'شهری پراختیا', 'Shari Parakhtia')),
+        actions: [
+          IconButton(
+            onPressed: widget.onThemeToggled,
+            icon: Icon(
+              widget.themeMode == ThemeMode.dark
+                  ? Icons.light_mode
+                  : Icons.dark_mode,
+              color: gold,
+            ),
+          ),
+          PopupMenuButton<AppLang>(
+            initialValue: widget.lang,
+            onSelected: widget.onLangChanged,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.language, color: gold, size: 18),
+                  const SizedBox(width: 4),
+                  Text(
+                    widget.lang == AppLang.ps
+                        ? 'پښتو'
+                        : (widget.lang == AppLang.fa ? 'دري' : 'EN'),
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: AppLang.ps, child: Text('پښتو')),
+              PopupMenuItem(value: AppLang.fa, child: Text('دري')),
+              PopupMenuItem(value: AppLang.en, child: Text('English')),
+            ],
+          ),
+        ],
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Card(
+            elevation: 4,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      'assets/images/logo.png',
+                      width: 72,
+                      height: 72,
+                      fit: BoxFit.cover,
+                      errorBuilder: (c, e, s) =>
+                          const Icon(Icons.apartment, size: 64, color: gold),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isLoginMode
+                        ? tr('ننوتل (Sign In)', 'ورود (Sign In)', 'Sign In')
+                        : tr('نوی حساب (Sign Up)', 'ثبت نام (Sign Up)', 'Sign Up'),
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'د ښاري پراختيا ډیټابیس ته د لاسرسي لپاره ننوځئ',
+                      'برای دسترسی به دیتابیس شهری پراختیا وارد شوید',
+                      'Access Shari Parakhtia Real Estate Portal',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  ),
+                  const SizedBox(height: 20),
+                  if (!isLoginMode) ...[
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: InputDecoration(
+                        labelText: tr('بشپړ نوم', 'نام کامل', 'Full Name'),
+                        prefixIcon: const Icon(Icons.person),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: phoneCtrl,
+                    decoration: InputDecoration(
+                      labelText: tr(
+                        'موبایل شماره یا یوزر نوم',
+                        'شماره موبایل یا نام کاربری',
+                        'Phone Number or Username',
+                      ),
+                      prefixIcon: const Icon(Icons.phone_android),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: tr('پاسورډ', 'رمز عبور', 'Password'),
+                      prefixIcon: const Icon(Icons.lock),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: isLoading ? null : handleAuth,
+                      child: isLoading
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : Text(
+                              isLoginMode
+                                  ? tr('ننوتل (Sign In)', 'ورود', 'Sign In')
+                                  : tr('حساب جوړول (Sign Up)', 'ثبت نام',
+                                      'Sign Up'),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        isLoginMode = !isLoginMode;
+                      });
+                    },
+                    child: Text(
+                      isLoginMode
+                          ? tr(
+                              'حساب نه لرئ؟ نوی حساب جوړ کړئ (Sign Up)',
+                              'حساب ندارید؟ ثبت نام کنید (Sign Up)',
+                              "Don't have an account? Sign Up",
+                            )
+                          : tr(
+                              'مخکې حساب لرئ؟ ننوځئ (Sign In)',
+                              'قبلاً حساب دارید؟ وارد شوید (Sign In)',
+                              'Already have an account? Sign In',
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class MainScreen extends StatefulWidget {
+  final Map<String, dynamic> user;
   final AppLang lang;
+  final ThemeMode themeMode;
   final ValueChanged<AppLang> onLangChanged;
-  final bool isDarkMode;
-  final VoidCallback onToggleTheme;
+  final VoidCallback onThemeToggled;
+  final VoidCallback onLogout;
 
   const MainScreen({
     super.key,
+    required this.user,
     required this.lang,
+    required this.themeMode,
     required this.onLangChanged,
-    required this.isDarkMode,
-    required this.onToggleTheme,
+    required this.onThemeToggled,
+    required this.onLogout,
   });
 
   @override
@@ -363,100 +614,27 @@ class _MainScreenState extends State<MainScreen> {
   String selectedCat = 'all';
   String query = '';
 
-  final _titleCtrl = TextEditingController();
-  final _priceCtrl = TextEditingController();
-  final _addressDetailCtrl = TextEditingController();
-  final _areaCtrl = TextEditingController();
-  final _roomsCtrl = TextEditingController();
-  final _descCtrl = TextEditingController();
-
-  String newCat = 'house';
-  String newDeal = 'sale';
-  String selectedCurrency = 'AFN';
-  String selectedProvince = 'کندهار';
-  String selectedAreaUnit = 'متر مربع (m²)';
-  bool isSaving = false;
-
-  static const List<Map<String, String>> currencies = [
-    {'code': 'AFN', 'label': 'AFN - افغاني (؋)'},
-    {'code': 'USD', 'label': 'USD - امریکایي ډالر (\$)'},
-    {'code': 'PKR', 'label': 'PKR - پاکستانۍ کلدارې (Rs)'},
-    {'code': 'IRR', 'label': 'IRR - ایراني تومان / ریال'},
-    {'code': 'AED', 'label': 'AED - اماراتي درهم'},
-    {'code': 'SAR', 'label': 'SAR - سعودي ریال'},
-    {'code': 'EUR', 'label': 'EUR - یورو (€)'},
-    {'code': 'GBP', 'label': 'GBP - برتانوي پونډ (£)'},
-    {'code': 'INR', 'label': 'INR - هندي روپۍ (₹)'},
-    {'code': 'TRY', 'label': 'TRY - ترکي لیره (₺)'},
-    {'code': 'CAD', 'label': 'CAD - کاناډایي ډالر'},
-    {'code': 'AUD', 'label': 'AUD - اسټرالیایي ډالر'},
-    {'code': 'CNY', 'label': 'CNY - چینایي یوان (¥)'},
-    {'code': 'RUB', 'label': 'RUB - روسي روبل (₽)'},
-    {'code': 'QAR', 'label': 'QAR - قطري ریال'},
-    {'code': 'KWD', 'label': 'KWD - کویټي دینار'},
-    {'code': 'OMR', 'label': 'OMR - عماني ریال'},
-    {'code': 'BHD', 'label': 'BHD - بحریني دینار'},
-    {'code': 'UZS', 'label': 'UZS - ازبکستاني سوم'},
-    {'code': 'TJS', 'label': 'TJS - تاجکستاني سوموني'},
-    {'code': 'TMT', 'label': 'TMT - ترکمنستاني منات'},
-    {'code': 'CHF', 'label': 'CHF - سویسي فرانک'},
-    {'code': 'JPY', 'label': 'JPY - جاپاني ین (¥)'},
-    {'code': 'SEK', 'label': 'SEK - سویډني کرون'},
-    {'code': 'NOK', 'label': 'NOK - ناروېژي کرون'},
-  ];
-
-  static const List<String> afghanProvinces = [
-    'کندهار',
-    'کابل',
-    'هرات',
-    'بلخ',
-    'ننګرهار',
-    'هلمند',
-    'غزني',
-    'کندز',
-    'خوست',
-    'پکتیا',
-    'پکتیکا',
-    'زابل',
-    'ارزګان',
-    'فراه',
-    'نیمروز',
-    'بادغیس',
-    'فاریاب',
-    'جوزجان',
-    'سرپل',
-    'سمنګان',
-    'بغلان',
-    'تخار',
-    'بدخشان',
-    'بامیان',
-    'دایکندي',
-    'غور',
-    'وردګ',
-    'لوګر',
-    'پروان',
-    'کاپیسا',
-    'پنجشیر',
-    'لغمان',
-    'کونړ',
-    'نورستان',
-  ];
-
-  static const List<String> areaUnits = [
-    'متر مربع (m²)',
-    'متر (m)',
-    'بسوه (Biswa)',
-    'جریب (Jerib)',
-    'هکتار (Hectare)',
-    'فوټ مربع (sq ft)',
-    'ګز مربع (sq yd)',
-    'نمره / پلاټ (Plot)',
-  ];
-
   String tr(String ps, String fa, String en) {
     if (widget.lang == AppLang.ps) return ps;
     if (widget.lang == AppLang.fa) return fa;
     return en;
+  }
+
+  IconData getCategoryIcon(String catKey) {
+    switch (catKey) {
+      case 'house':
+        return Icons.villa;
+      case 'apartment':
+        return Icons.apartment;
+      case 'commercial':
+        return Icons.store_mall_directory;
+      case 'land':
+        return Icons.landscape;
+      case 'construction':
+        return Icons.engineering;
+      default:
+        return Icons.home_work;
+    }
   }
 
   Future<void> openWhatsApp(String text) async {
@@ -479,97 +657,47 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
-  Future<void> saveToFirebase() async {
-    if (_titleCtrl.text.trim().isEmpty || _priceCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: Colors.red,
-          content: Text(tr(
-            'مهرباني وکړئ عنوان او بیه ولیکئ!',
-            'لطفاً عنوان و قیمت را وارد کنید!',
-            'Please fill in Title and Price!',
-          )),
-        ),
-      );
-      return;
-    }
-
-    setState(() => isSaving = true);
-
-    try {
-      final randomCode = 'SP-${DateTime.now().millisecondsSinceEpoch.toString().substring(8)}';
-      final fullLocation = _addressDetailCtrl.text.trim().isEmpty
-          ? selectedProvince
-          : '$selectedProvince، ${_addressDetailCtrl.text.trim()}';
-      final fullPrice = '${_priceCtrl.text.trim()} $selectedCurrency';
-      final fullArea = _areaCtrl.text.trim().isEmpty
-          ? '-'
-          : '${_areaCtrl.text.trim()} $selectedAreaUnit';
-
-      await FirebaseFirestore.instance.collection('properties').add({
-        'id': randomCode,
-        'titlePs': _titleCtrl.text.trim(),
-        'titleFa': _titleCtrl.text.trim(),
-        'titleEn': _titleCtrl.text.trim(),
-        'catKey': newCat,
-        'dealPs': newDeal == 'sale' ? 'د خرڅلاو لپاره' : 'د کرایې لپاره',
-        'dealFa': newDeal == 'sale' ? 'برای فروش' : 'برای کرایه',
-        'dealEn': newDeal == 'sale' ? 'For Sale' : 'For Rent',
-        'price': fullPrice,
-        'locationPs': fullLocation,
-        'locationFa': fullLocation,
-        'locationEn': fullLocation,
-        'area': fullArea,
-        'rooms': _roomsCtrl.text.trim().isEmpty ? '-' : _roomsCtrl.text.trim(),
-        'docPs': 'شرعي قباله',
-        'docFa': 'قباله شرعی',
-        'docEn': 'Verified Deed',
-        'descPs': _descCtrl.text.trim(),
-        'descFa': _descCtrl.text.trim(),
-        'descEn': _descCtrl.text.trim(),
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      _titleCtrl.clear();
-      _priceCtrl.clear();
-      _addressDetailCtrl.clear();
-      _areaCtrl.clear();
-      _roomsCtrl.clear();
-      _descCtrl.clear();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.green,
-            content: Text(tr(
-              'ملکیت په بریالیتوب سره په Firebase کې ثبت شو!',
-              'ملکیت با موفقیت در Firebase ثبت شد!',
-              'Property saved to Firebase successfully!',
-            )),
-          ),
-        );
-        setState(() {
-          tabIndex = 0;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: Colors.red,
-            content: Text('Error: $e'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => isSaving = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     const navy = Color(0xFF0F2942);
     const gold = Color(0xFFD4AF37);
+    final bool isAdmin = widget.user['isAdmin'] == true;
+
+    final List<Widget> pages = [
+      buildExplore(isAdmin),
+      if (isAdmin) buildSubmitProperty(),
+      if (isAdmin) buildAdminPanel(),
+      buildAbout(),
+    ];
+
+    final List<NavigationDestination> navItems = [
+      NavigationDestination(
+        icon: const Icon(Icons.home_work_outlined),
+        selectedIcon: const Icon(Icons.home_work),
+        label: tr('ملکیتونه', 'ملکیت‌ها', 'Properties'),
+      ),
+      if (isAdmin)
+        NavigationDestination(
+          icon: const Icon(Icons.add_business_outlined),
+          selectedIcon: const Icon(Icons.add_business),
+          label: tr('ثبتول', 'ثبت ملکیت', 'Post'),
+        ),
+      if (isAdmin)
+        NavigationDestination(
+          icon: const Icon(Icons.admin_panel_settings_outlined),
+          selectedIcon: const Icon(Icons.admin_panel_settings),
+          label: tr('اډمین', 'ادمین', 'Admin'),
+        ),
+      NavigationDestination(
+        icon: const Icon(Icons.business_outlined),
+        selectedIcon: const Icon(Icons.business),
+        label: tr('زموږ په اړه', 'درباره ما', 'About'),
+      ),
+    ];
+
+    if (tabIndex >= pages.length) {
+      tabIndex = 0;
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -582,45 +710,35 @@ class _MainScreenState extends State<MainScreen> {
               borderRadius: BorderRadius.circular(8),
               child: Image.asset(
                 'assets/images/logo.png',
-                width: 34,
-                height: 34,
+                width: 32,
+                height: 32,
                 fit: BoxFit.cover,
                 errorBuilder: (c, e, s) =>
-                    const Icon(Icons.apartment, color: gold, size: 30),
+                    const Icon(Icons.apartment, color: gold, size: 28),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 tr('ښاري پراختيا', 'شهری پراختیا', 'Shari Parakhtia'),
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  fontSize: 18,
+                  fontSize: 17,
                 ),
               ),
             ),
           ],
         ),
         actions: [
-          // 5. Dark Mode / Light Mode Toggle Button on Main Screen
           IconButton(
-            onPressed: widget.onToggleTheme,
-            tooltip: widget.isDarkMode
-                ? tr('روښانه حالت', 'حالت روشن', 'Light Mode')
-                : tr('تیاره حالت', 'حالت تاریک', 'Dark Mode'),
-            icon: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: gold.withValues(alpha: 0.2),
-                shape: BoxShape.circle,
-                border: Border.all(color: gold),
-              ),
-              child: Icon(
-                widget.isDarkMode ? Icons.light_mode : Icons.dark_mode,
-                color: gold,
-                size: 18,
-              ),
+            onPressed: widget.onThemeToggled,
+            tooltip: 'Dark / Light Mode',
+            icon: Icon(
+              widget.themeMode == ThemeMode.dark
+                  ? Icons.light_mode
+                  : Icons.dark_mode,
+              color: gold,
             ),
           ),
           PopupMenuButton<AppLang>(
@@ -628,8 +746,8 @@ class _MainScreenState extends State<MainScreen> {
             onSelected: widget.onLangChanged,
             tooltip: 'Language',
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: gold.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(20),
@@ -638,7 +756,7 @@ class _MainScreenState extends State<MainScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.language, color: gold, size: 18),
+                  const Icon(Icons.language, color: gold, size: 16),
                   const SizedBox(width: 4),
                   Text(
                     widget.lang == AppLang.ps
@@ -647,7 +765,7 @@ class _MainScreenState extends State<MainScreen> {
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -659,40 +777,26 @@ class _MainScreenState extends State<MainScreen> {
               PopupMenuItem(value: AppLang.en, child: Text('English')),
             ],
           ),
+          IconButton(
+            onPressed: widget.onLogout,
+            tooltip: tr('وتل', 'خروج', 'Logout'),
+            icon: const Icon(Icons.logout, color: Colors.white70),
+          ),
         ],
       ),
-      body: tabIndex == 0
-          ? buildExplore()
-          : tabIndex == 1
-              ? buildSubmitProperty()
-              : buildAbout(),
+      body: pages[tabIndex],
       bottomNavigationBar: NavigationBar(
         selectedIndex: tabIndex,
         onDestinationSelected: (i) => setState(() => tabIndex = i),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_work_outlined),
-            selectedIcon: const Icon(Icons.home_work),
-            label: tr('ملکیتونه', 'ملکیت‌ها', 'Properties'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.add_business_outlined),
-            selectedIcon: const Icon(Icons.add_business),
-            label: tr('ملکیت ثبتول', 'ثبت ملکیت', 'Post Property'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.business_outlined),
-            selectedIcon: const Icon(Icons.business),
-            label: tr('زموږ په اړه', 'درباره ما', 'About Us'),
-          ),
-        ],
+        destinations: navItems,
       ),
     );
   }
 
-  Widget buildExplore() {
+  Widget buildExplore(bool isAdmin) {
     const navy = Color(0xFF0F2942);
     const gold = Color(0xFFD4AF37);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final cats = [
       {'key': 'all', 'label': tr('ټول', 'همه', 'All')},
@@ -712,7 +816,7 @@ class _MainScreenState extends State<MainScreen> {
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
               hintText: tr(
-                'کور، ځمکه، اپارتمان یا ولایت ولټوئ...',
+                'کور، ځمکه، ولایت یا کوډ ولټوئ...',
                 'جستجوی خانه، زمین یا ولایت...',
                 'Search house, land, province...',
               ),
@@ -742,11 +846,11 @@ class _MainScreenState extends State<MainScreen> {
                 child: ChoiceChip(
                   label: Text(c['label']!),
                   selected: isSel,
-                  selectedColor: widget.isDarkMode ? gold : navy,
+                  selectedColor: isDark ? gold : navy,
                   labelStyle: TextStyle(
                     color: isSel
-                        ? (widget.isDarkMode ? navy : Colors.white)
-                        : (widget.isDarkMode ? Colors.white : Colors.black87),
+                        ? (isDark ? navy : Colors.white)
+                        : (isDark ? Colors.white : Colors.black87),
                     fontWeight: FontWeight.bold,
                   ),
                   onSelected: (_) => setState(() => selectedCat = c['key']!),
@@ -765,34 +869,43 @@ class _MainScreenState extends State<MainScreen> {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
               }
+              if (snapshot.hasError) {
+                return Center(
+                  child: Text(tr(
+                    'د ډیټابیس په لوستلو کې ستونزه راغله',
+                    'خطا در دریافت معلومات از دیتابیس',
+                    'Error loading properties',
+                  )),
+                );
+              }
 
               final docs = snapshot.data?.docs ?? [];
-              final firebaseItems =
-                  docs.map((d) => PropertyItem.fromFirestore(d)).toList();
+              final filteredDocs = docs.where((doc) {
+                final data = doc.data() as Map<String, dynamic>;
+                final cat = (data['catKey'] ?? 'house').toString();
+                final title = (data['title'] ?? '').toString().toLowerCase();
+                final loc = (data['location'] ?? '').toString().toLowerCase();
+                final code = (data['code'] ?? '').toString().toLowerCase();
 
-              final filtered = firebaseItems.where((item) {
-                final catMatch =
-                    selectedCat == 'all' || item.catKey == selectedCat;
+                final catMatch = selectedCat == 'all' || cat == selectedCat;
                 final q = query.toLowerCase();
                 final textMatch =
-                    item.title(widget.lang).toLowerCase().contains(q) ||
-                        item.location(widget.lang).toLowerCase().contains(q) ||
-                        item.id.toLowerCase().contains(q);
+                    title.contains(q) || loc.contains(q) || code.contains(q);
                 return catMatch && textMatch;
               }).toList();
 
-              if (filtered.isEmpty) {
+              if (filteredDocs.isEmpty) {
                 return Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
+                    padding: const EdgeInsets.all(24),
                     child: Text(
                       tr(
-                        'تر اوسه کوم ملکیت نه دی ثبت شوی. د "ملکیت ثبتول" له برخې څخه نوی جایداد اضافه کړئ.',
-                        'هنوز ملکیتی ثبت نشده است. از بخش "ثبت ملکیت" یک ملکیت اضافه کنید.',
-                        'No properties posted yet. Add one from the "Post Property" tab.',
+                        'تر اوسه کوم ملکیت نه دی ثبت شوی.',
+                        'هنوز هیچ ملکیتی ثبت نشده است.',
+                        'No properties registered yet.',
                       ),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.grey, fontSize: 15),
+                      style: const TextStyle(fontSize: 16, color: Colors.grey),
                     ),
                   ),
                 );
@@ -800,9 +913,19 @@ class _MainScreenState extends State<MainScreen> {
 
               return ListView.builder(
                 padding: const EdgeInsets.all(12),
-                itemCount: filtered.length,
+                itemCount: filteredDocs.length,
                 itemBuilder: (context, index) {
-                  final item = filtered[index];
+                  final docSnap = filteredDocs[index];
+                  final data = docSnap.data() as Map<String, dynamic>;
+                  final title = data['title'] ?? '';
+                  final price = data['price'] ?? '';
+                  final location = data['location'] ?? '';
+                  final area = data['area'] ?? '';
+                  final rooms = data['rooms'] ?? '';
+                  final deal = data['deal'] ?? tr('د خرڅلاو لپاره', 'برای فروش', 'For Sale');
+                  final code = data['code'] ?? 'SP-001';
+                  final catKey = data['catKey'] ?? 'house';
+
                   return Card(
                     margin: const EdgeInsets.only(bottom: 14),
                     elevation: 2,
@@ -811,12 +934,12 @@ class _MainScreenState extends State<MainScreen> {
                     ),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: () => openDetails(item),
+                      onTap: () => openDetails(data),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Container(
-                            height: 140,
+                            height: 130,
                             decoration: const BoxDecoration(
                               color: navy,
                               borderRadius: BorderRadius.vertical(
@@ -827,8 +950,8 @@ class _MainScreenState extends State<MainScreen> {
                               children: [
                                 Center(
                                   child: Icon(
-                                    item.icon,
-                                    size: 72,
+                                    getCategoryIcon(catKey),
+                                    size: 68,
                                     color: gold,
                                   ),
                                 ),
@@ -845,7 +968,7 @@ class _MainScreenState extends State<MainScreen> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      item.deal(widget.lang),
+                                      deal,
                                       style: const TextStyle(
                                         color: navy,
                                         fontWeight: FontWeight.bold,
@@ -867,7 +990,7 @@ class _MainScreenState extends State<MainScreen> {
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
-                                      item.id,
+                                      code,
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 12,
@@ -875,6 +998,26 @@ class _MainScreenState extends State<MainScreen> {
                                     ),
                                   ),
                                 ),
+                                if (isAdmin)
+                                  Positioned(
+                                    bottom: 8,
+                                    left: 8,
+                                    child: CircleAvatar(
+                                      backgroundColor: Colors.red.withValues(alpha: 0.85),
+                                      radius: 18,
+                                      child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        icon: const Icon(Icons.delete,
+                                            color: Colors.white, size: 18),
+                                        onPressed: () async {
+                                          await FirebaseFirestore.instance
+                                              .collection('properties')
+                                              .doc(docSnap.id)
+                                              .delete();
+                                        },
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -889,7 +1032,7 @@ class _MainScreenState extends State<MainScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        item.title(widget.lang),
+                                        title,
                                         style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.bold,
@@ -897,13 +1040,11 @@ class _MainScreenState extends State<MainScreen> {
                                       ),
                                     ),
                                     Text(
-                                      item.price,
-                                      style: TextStyle(
-                                        fontSize: 16,
+                                      price,
+                                      style: const TextStyle(
+                                        fontSize: 15,
                                         fontWeight: FontWeight.bold,
-                                        color: widget.isDarkMode
-                                            ? gold
-                                            : const Color(0xFFB4860B),
+                                        color: Color(0xFFB4860B),
                                       ),
                                     ),
                                   ],
@@ -919,29 +1060,37 @@ class _MainScreenState extends State<MainScreen> {
                                     const SizedBox(width: 4),
                                     Expanded(
                                       child: Text(
-                                        item.location(widget.lang),
-                                        style:
-                                            const TextStyle(color: Colors.grey),
+                                        location,
+                                        style: const TextStyle(
+                                            color: Colors.grey),
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Icon(Icons.square_foot,
-                                        size: 16,
-                                        color: widget.isDarkMode ? gold : navy),
-                                    const SizedBox(width: 4),
-                                    Text(item.area),
-                                    const SizedBox(width: 16),
-                                    Icon(Icons.meeting_room,
-                                        size: 16,
-                                        color: widget.isDarkMode ? gold : navy),
-                                    const SizedBox(width: 4),
-                                    Expanded(child: Text(item.rooms)),
-                                  ],
-                                ),
+                                if (area.isNotEmpty || rooms.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      if (area.isNotEmpty) ...[
+                                        const Icon(Icons.square_foot,
+                                            size: 16, color: navy),
+                                        const SizedBox(width: 4),
+                                        Text(area,
+                                            style:
+                                                const TextStyle(fontSize: 13)),
+                                        const SizedBox(width: 16),
+                                      ],
+                                      if (rooms.isNotEmpty) ...[
+                                        const Icon(Icons.bed,
+                                            size: 16, color: navy),
+                                        const SizedBox(width: 4),
+                                        Text(rooms,
+                                            style:
+                                                const TextStyle(fontSize: 13)),
+                                      ],
+                                    ],
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -958,8 +1107,16 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  void openDetails(PropertyItem item) {
+  void openDetails(Map<String, dynamic> data) {
+    const navy = Color(0xFF0F2942);
     const gold = Color(0xFFD4AF37);
+    final title = data['title'] ?? '';
+    final price = data['price'] ?? '';
+    final location = data['location'] ?? '';
+    final area = data['area'] ?? '';
+    final rooms = data['rooms'] ?? '';
+    final desc = data['desc'] ?? '';
+    final code = data['code'] ?? '';
 
     showModalBottomSheet(
       context: context,
@@ -976,43 +1133,51 @@ class _MainScreenState extends State<MainScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  item.id,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 Chip(
-                  label: Text(item.deal(widget.lang)),
+                  label: Text(code),
                   backgroundColor: gold.withValues(alpha: 0.25),
                 ),
               ],
             ),
+            const SizedBox(height: 8),
             Text(
-              item.title(widget.lang),
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              item.price,
-              style: TextStyle(
-                fontSize: 20,
+              price,
+              style: const TextStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: widget.isDarkMode ? gold : const Color(0xFFB4860B),
+                color: Color(0xFFB4860B),
               ),
             ),
             const Divider(height: 24),
-            Text('${tr('موقعیت', 'موقعیت', 'Location')}: ${item.location(widget.lang)}'),
-            const SizedBox(height: 6),
-            Text('${tr('مساحت', 'مساحت', 'Area')}: ${item.area}'),
-            const SizedBox(height: 6),
-            Text('${tr('کوټې', 'اتاق‌ها', 'Rooms')}: ${item.rooms}'),
-            const SizedBox(height: 6),
-            Text('${tr('اسناد', 'اسناد', 'Documents')}: ${item.doc(widget.lang)}'),
-            if (item.desc(widget.lang).isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(item.desc(widget.lang)),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.location_on, color: navy),
+              title: Text(location),
+            ),
+            if (area.isNotEmpty)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.square_foot, color: navy),
+                title: Text(area),
+              ),
+            if (rooms.isNotEmpty)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.meeting_room, color: navy),
+                title: Text(rooms),
+              ),
+            if (desc.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(desc, style: const TextStyle(fontSize: 14, height: 1.5)),
             ],
             const SizedBox(height: 20),
             ElevatedButton.icon(
@@ -1021,24 +1186,25 @@ class _MainScreenState extends State<MainScreen> {
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              onPressed: () {
-                Navigator.pop(context);
-                openWhatsApp(
-                  'سلام، زه د دې ملکیت په اړه معلومات غواړم:\nکوډ: ${item.id}\nعنوان: ${item.title(widget.lang)}\nبیه: ${item.price}',
-                );
-              },
               icon: const Icon(Icons.chat),
               label: Text(
                 tr(
                   'په واټساپ اړیکه ونیسئ',
-                  'تماس از طریق واتساپ',
-                  'Inquire via WhatsApp',
+                  'تماس در واتساپ',
+                  'Inquire on WhatsApp',
                 ),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
+              onPressed: () {
+                Navigator.pop(context);
+                openWhatsApp(
+                  'سلام ښاري پراختيا! زه د دې ملکیت په اړه معلومات غواړم:\nکوډ: $code\nعنوان: $title\nبیه: $price\nموقعیت: $location',
+                );
+              },
             ),
             const SizedBox(height: 10),
           ],
@@ -1049,220 +1215,521 @@ class _MainScreenState extends State<MainScreen> {
 
   Widget buildSubmitProperty() {
     const navy = Color(0xFF0F2942);
-    const gold = Color(0xFFD4AF37);
-    final iconColor = widget.isDarkMode ? gold : navy;
+    final titleCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+    final addressCtrl = TextEditingController();
+    final areaCtrl = TextEditingController();
+    final roomsCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
 
-    return SingleChildScrollView(
+    String catKey = 'house';
+    String dealType = tr('د خرڅلاو لپاره', 'برای فروش', 'For Sale');
+    String selectedCurrency = worldCurrencies.first;
+    String selectedProvince = afghanProvinces.first;
+    String selectedAreaUnit = areaUnits.first;
+    bool isSaving = false;
+
+    return StatefulBuilder(
+      builder: (context, setFormState) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr(
+                  'نوی ملکیت ثبتول (یوازې اډمین)',
+                  'ثبت ملکیت جدید (فقط ادمین)',
+                  'Post New Property (Admin Only)',
+                ),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: catKey,
+                decoration: InputDecoration(
+                  labelText: tr('د ملکیت ډول', 'نوع ملکیت', 'Property Type'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: [
+                  DropdownMenuItem(
+                      value: 'house',
+                      child: Text(tr('کور / حویلي', 'حویلی', 'House'))),
+                  DropdownMenuItem(
+                      value: 'apartment',
+                      child: Text(tr('اپارتمان', 'آپارتمان', 'Apartment'))),
+                  DropdownMenuItem(
+                      value: 'commercial',
+                      child: Text(
+                          tr('تجارتي / دوکان', 'تجارتی / دوکان', 'Commercial'))),
+                  DropdownMenuItem(
+                      value: 'land',
+                      child: Text(tr('ځمکه', 'زمین', 'Land / Plot'))),
+                  DropdownMenuItem(
+                      value: 'construction',
+                      child: Text(tr('ساختماني قرارداد', 'قرارداد ساختمانی',
+                          'Construction'))),
+                ],
+                onChanged: (v) => setFormState(() => catKey = v!),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: dealType,
+                decoration: InputDecoration(
+                  labelText: tr('د معاملې ډول', 'نوع معامله', 'Deal Type'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: tr('د خرڅلاو لپاره', 'برای فروش', 'For Sale'),
+                    child: Text(tr('د خرڅلاو لپاره', 'برای فروش', 'For Sale')),
+                  ),
+                  DropdownMenuItem(
+                    value: tr('د کرایې لپاره', 'برای کرایه', 'For Rent'),
+                    child: Text(tr('د کرایې لپاره', 'برای کرایه', 'For Rent')),
+                  ),
+                  DropdownMenuItem(
+                    value: tr('د ګروۍ لپاره', 'برای گروی', 'For Mortgage'),
+                    child: Text(tr('د ګروۍ لپاره', 'برای گروی', 'For Mortgage')),
+                  ),
+                ],
+                onChanged: (v) => setFormState(() => dealType = v!),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: titleCtrl,
+                decoration: InputDecoration(
+                  labelText:
+                      tr('د ملکیت عنوان *', 'عنوان ملکیت *', 'Property Title *'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: priceCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: tr('بیه *', 'قیمت *', 'Price *'),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedCurrency,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: tr('پولي واحد', 'واحد پولی', 'Currency'),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: worldCurrencies
+                          .map((c) => DropdownMenuItem(
+                                value: c,
+                                child: Text(c, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (v) =>
+                          setFormState(() => selectedCurrency = v!),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: selectedProvince,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: tr('ولایت (۳۴ ولایتونه)', 'ولایت (۳۴ ولایت)',
+                      'Province (34 Provinces)'),
+                  prefixIcon: const Icon(Icons.location_city),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: afghanProvinces
+                    .map((p) => DropdownMenuItem(
+                          value: p,
+                          child: Text(p, overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (v) => setFormState(() => selectedProvince = v!),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: addressCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('دقیقه پته / ناحیه / کوڅه',
+                      'آدرس دقیق / ناحیه / کوچه', 'Exact Address / Area'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: areaCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: tr('مساحت', 'مساحت', 'Area Size'),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedAreaUnit,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: tr('واحد', 'واحد', 'Unit'),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: areaUnits
+                          .map((u) => DropdownMenuItem(
+                                value: u,
+                                child: Text(u, overflow: TextOverflow.ellipsis),
+                              ))
+                          .toList(),
+                      onChanged: (v) =>
+                          setFormState(() => selectedAreaUnit = v!),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: roomsCtrl,
+                decoration: InputDecoration(
+                  labelText: tr('کوټې (مثلاً 4 Rooms)', 'اتاق‌ها', 'Rooms'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: tr('نور معلومات', 'جزئیات بیشتر', 'More Details'),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: navy,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: isSaving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Icon(Icons.cloud_upload),
+                label: Text(
+                  tr(
+                    'په Firebase کې ثبت کړئ',
+                    'ثبت در دیتابیس',
+                    'Publish Property',
+                  ),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                onPressed: isSaving
+                    ? null
+                    : () async {
+                        if (titleCtrl.text.trim().isEmpty ||
+                            priceCtrl.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(tr(
+                                'مهرباني وکړئ عنوان او بیه ولیکئ',
+                                'لطفاً عنوان و قیمت را وارد کنید',
+                                'Please enter title and price',
+                              )),
+                            ),
+                          );
+                          return;
+                        }
+
+                        setFormState(() => isSaving = true);
+
+                        final codeNum =
+                            100 + (DateTime.now().millisecondsSinceEpoch % 900);
+                        final fullPrice =
+                            '${priceCtrl.text.trim()} ${selectedCurrency.split(' ').first}';
+                        final fullLocation = addressCtrl.text.trim().isEmpty
+                            ? selectedProvince
+                            : '$selectedProvince - ${addressCtrl.text.trim()}';
+                        final fullArea = areaCtrl.text.trim().isEmpty
+                            ? ''
+                            : '${areaCtrl.text.trim()} $selectedAreaUnit';
+
+                        try {
+                          await FirebaseFirestore.instance
+                              .collection('properties')
+                              .add({
+                            'code': 'SP-$codeNum',
+                            'title': titleCtrl.text.trim(),
+                            'catKey': catKey,
+                            'deal': dealType,
+                            'price': fullPrice,
+                            'location': fullLocation,
+                            'area': fullArea,
+                            'rooms': roomsCtrl.text.trim(),
+                            'desc': descCtrl.text.trim(),
+                            'postedBy': widget.user['name'] ?? 'Admin',
+                            'createdAt': FieldValue.serverTimestamp(),
+                          });
+
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: Colors.green,
+                                content: Text(tr(
+                                  'ملکیت په بریالیتوب سره ثبت شو!',
+                                  'ملکیت با موفقیت ثبت شد!',
+                                  'Property published successfully!',
+                                )),
+                              ),
+                            );
+                            setState(() {
+                              tabIndex = 0;
+                            });
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            setFormState(() => isSaving = false);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: Colors.red,
+                                content: Text('Error: $e'),
+                              ),
+                            );
+                          }
+                        }
+                      },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget buildAdminPanel() {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+    final newAdminPhoneCtrl = TextEditingController();
+
+    return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            tr(
-              'ستاسو ملکیت به مستقیم په Firebase کې خوندي شي او ټولو کاروونکو ته به ښکاره شي.',
-              'ملکیت شما مستقیماً در Firebase ذخیره شده و به همه کاربران نمایش داده می‌شود.',
-              'Your property will be saved live to Firebase and visible to all users.',
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
-            style: TextStyle(
-              color: widget.isDarkMode ? Colors.white70 : Colors.black54,
-              fontSize: 14,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr(
+                      'نوی اډمین اضافه کول',
+                      'اضافه کردن ادمین جدید',
+                      'Add New Admin',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'هغه کس چې مخکې یې په اپلیکیشن کې Sign Up کړی وي، دلته یې شماره یا یوزر نوم ولیکئ ترڅو اډمین شي:',
+                      'شماره یا نام کاربری شخصی که قبلاً در اپلیکیشن ثبت نام کرده را وارد کنید تا ادمین شود:',
+                      'Enter the phone/username of a registered user to promote them to Admin:',
+                    ),
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: newAdminPhoneCtrl,
+                          decoration: InputDecoration(
+                            hintText: tr('شماره یا یوزر نوم', 'شماره یا نام کاربری',
+                                'Phone or Username'),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: navy,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                        ),
+                        onPressed: () async {
+                          final target = newAdminPhoneCtrl.text.trim();
+                          if (target.isEmpty) return;
+
+                          final docRef = FirebaseFirestore.instance
+                              .collection('app_users')
+                              .doc(target);
+                          final doc = await docRef.get();
+                          if (!doc.exists) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: Colors.red,
+                                  content: Text(tr(
+                                    'دا کاروونکی ونه موندل شو! لومړی باید Sign Up وکړي.',
+                                    'این کاربر پیدا نشد! اول باید ثبت نام کند.',
+                                    'User not found! They must Sign Up first.',
+                                  )),
+                                ),
+                              );
+                            }
+                            return;
+                          }
+
+                          await docRef.update({'isAdmin': true});
+                          newAdminPhoneCtrl.clear();
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                backgroundColor: Colors.green,
+                                content: Text(tr(
+                                  'نوی اډمین په بریالیتوب سره اضافه شو!',
+                                  'ادمین جدید اضافه شد!',
+                                  'New Admin added successfully!',
+                                )),
+                              ),
+                            );
+                          }
+                        },
+                        child: Text(tr('اضافه کول', 'افزودن', 'Add')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            value: newCat,
-            decoration: InputDecoration(
-              labelText: tr('د ملکیت ډول', 'نوع ملکیت', 'Property Type'),
-              prefixIcon: Icon(Icons.category, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          Text(
+            tr(
+              'د ټولو کاروونکو او اډمینانو لیست',
+              'لیست تمام کاربران و ادمین‌ها',
+              'All Users & Admins',
             ),
-            items: [
-              DropdownMenuItem(value: 'house', child: Text(tr('کور / حویلي', 'حویلی / خانه', 'House'))),
-              DropdownMenuItem(value: 'apartment', child: Text(tr('اپارتمان', 'آپارتمان', 'Apartment'))),
-              DropdownMenuItem(value: 'commercial', child: Text(tr('دوکان / تجارتي', 'دوکان / تجارتی', 'Commercial'))),
-              DropdownMenuItem(value: 'land', child: Text(tr('ځمکه / نمره', 'زمین / نمره', 'Land / Plot'))),
-              DropdownMenuItem(value: 'construction', child: Text(tr('ساختماني خدمت', 'خدمات ساختمانی', 'Construction'))),
-            ],
-            onChanged: (v) => setState(() => newCat = v!),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: newDeal,
-            decoration: InputDecoration(
-              labelText: tr('د معاملې ډول', 'نوع معامله', 'Deal Type'),
-              prefixIcon: Icon(Icons.handshake, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            items: [
-              DropdownMenuItem(value: 'sale', child: Text(tr('د خرڅلاو لپاره', 'برای فروش', 'For Sale'))),
-              DropdownMenuItem(value: 'rent', child: Text(tr('د کرایې لپاره', 'برای کرایه', 'For Rent'))),
-            ],
-            onChanged: (v) => setState(() => newDeal = v!),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _titleCtrl,
-            decoration: InputDecoration(
-              labelText: tr('د ملکیت عنوان *', 'عنوان ملکیت *', 'Property Title *'),
-              prefixIcon: Icon(Icons.title, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 1. Price + World Currencies Dropdown
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  controller: _priceCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('بیه *', 'قیمت *', 'Price *'),
-                    prefixIcon: Icon(Icons.payments, color: iconColor),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 3,
-                child: DropdownButtonFormField<String>(
-                  value: selectedCurrency,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: tr('پولي واحد', 'واحد پولی', 'Currency'),
-                    prefixIcon: Icon(Icons.currency_exchange, color: iconColor),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  items: currencies.map((c) {
-                    return DropdownMenuItem<String>(
-                      value: c['code'],
-                      child: Text(
-                        c['label']!,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
+          const SizedBox(height: 8),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('app_users')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final users = snapshot.data!.docs;
+                return ListView.builder(
+                  itemCount: users.length,
+                  itemBuilder: (context, index) {
+                    final uData = users[index].data() as Map<String, dynamic>;
+                    final uName = uData['name'] ?? '';
+                    final uPhone = uData['phone'] ?? '';
+                    final uIsAdmin = uData['isAdmin'] == true;
+                    final uIsSuper = uData['isSuperAdmin'] == true;
+
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: uIsAdmin ? gold : Colors.grey,
+                          child: Icon(
+                            uIsAdmin
+                                ? Icons.admin_panel_settings
+                                : Icons.person,
+                            color: navy,
+                          ),
+                        ),
+                        title: Text(uName,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(
+                          '$uPhone • ${uIsSuper ? tr("اصلي اډمین", "ادمین اصلی", "Super Admin") : (uIsAdmin ? tr("اډمین", "ادمین", "Admin") : tr("عادي کاروونکی", "کاربر عادی", "User"))}',
+                        ),
+                        trailing: uIsSuper
+                            ? const Icon(Icons.verified, color: Colors.green)
+                            : Switch(
+                                value: uIsAdmin,
+                                activeThumbColor: navy,
+                                onChanged: (val) async {
+                                  await FirebaseFirestore.instance
+                                      .collection('app_users')
+                                      .doc(users[index].id)
+                                      .update({'isAdmin': val});
+                                },
+                              ),
                       ),
                     );
-                  }).toList(),
-                  onChanged: (v) => setState(() => selectedCurrency = v!),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // 2. 34 Provinces of Afghanistan Dropdown
-          DropdownButtonFormField<String>(
-            value: selectedProvince,
-            decoration: InputDecoration(
-              labelText: tr('ولایت (۳۴ ولایتونه) *', 'ولایت (۳۴ ولایت) *', 'Province (34 Provinces) *'),
-              prefixIcon: Icon(Icons.location_city, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            items: afghanProvinces.map((prov) {
-              return DropdownMenuItem<String>(
-                value: prov,
-                child: Text(prov),
-              );
-            }).toList(),
-            onChanged: (v) => setState(() => selectedProvince = v!),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _addressDetailCtrl,
-            decoration: InputDecoration(
-              labelText: tr('ناحیه / کوڅه / دقیق پته', 'ناحیه / کوچه / آدرس دقیق', 'District / Street / Exact Address'),
-              prefixIcon: Icon(Icons.location_on, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // 3. Area + Units Dropdown
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  controller: _areaCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: tr('مساحت', 'مساحت', 'Area'),
-                    prefixIcon: Icon(Icons.square_foot, color: iconColor),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 3,
-                child: DropdownButtonFormField<String>(
-                  value: selectedAreaUnit,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: tr('واحد', 'واحد', 'Unit'),
-                    prefixIcon: Icon(Icons.straighten, color: iconColor),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  items: areaUnits.map((u) {
-                    return DropdownMenuItem<String>(
-                      value: u,
-                      child: Text(
-                        u,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (v) => setState(() => selectedAreaUnit = v!),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _roomsCtrl,
-            decoration: InputDecoration(
-              labelText: tr('کوټې (مثلاً 4 Rooms)', 'اتاق‌ها', 'Rooms'),
-              prefixIcon: Icon(Icons.meeting_room, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _descCtrl,
-            maxLines: 3,
-            decoration: InputDecoration(
-              labelText: tr('نور معلومات', 'توضیحات بیشتر', 'Additional Details'),
-              prefixIcon: Icon(Icons.description, color: iconColor),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.isDarkMode ? gold : navy,
-              foregroundColor: widget.isDarkMode ? navy : Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: isSaving ? null : saveToFirebase,
-            icon: isSaving
-                ? SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      color: widget.isDarkMode ? navy : Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : const Icon(Icons.cloud_upload),
-            label: Text(
-              isSaving
-                  ? tr('خوندي کېږي...', 'در حال ذخیره...', 'Saving...')
-                  : tr('په Firebase کې ثبت کړئ', 'ثبت در Firebase', 'Publish to Firebase'),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  },
+                );
+              },
             ),
           ),
         ],
@@ -1275,7 +1742,7 @@ class _MainScreenState extends State<MainScreen> {
     const gold = Color(0xFFD4AF37);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1304,7 +1771,11 @@ class _MainScreenState extends State<MainScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  tr('کندهار، افغانستان', 'قندهار، افغانستان', 'Kandahar, Afghanistan'),
+                  tr(
+                    'کندهار، افغانستان',
+                    'قندهار، افغانستان',
+                    'Kandahar, Afghanistan',
+                  ),
                   style: const TextStyle(color: gold, fontSize: 15),
                 ),
               ],
@@ -1312,41 +1783,42 @@ class _MainScreenState extends State<MainScreen> {
           ),
           const SizedBox(height: 16),
           Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tr('زموږ خدمتونه', 'خدمات ما', 'Our Services'),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    tr('زموږ خدمات', 'خدمات ما', 'Our Services'),
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const Divider(),
-                  ListTile(
-                    leading: const Icon(Icons.check_circle, color: gold),
-                    title: Text(tr('د کورونو، ځمکو او اپارتمانونو پېر او پلور',
-                        'خرید و فروش خانه، زمین و آپارتمان',
-                        'Buying & Selling Houses, Land & Apartments')),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.check_circle, color: gold),
-                    title: Text(tr('د تجارتي دوکانونو او مارکیټونو کرایه او ګروي',
-                        'کرایه و گروی دوکان‌ها و مارکیت‌های تجارتی',
-                        'Commercial & Residential Rentals')),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.check_circle, color: gold),
-                    title: Text(tr('د عصري ودانیو انجنیري نقشه او جوړول',
-                        'نقشه‌کشی مهندسی و اعمار ساختمان‌های عصری',
-                        'Architectural Engineering & Construction')),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.check_circle, color: gold),
-                    title: Text(tr('د شرعي قبالو او قانوني اسنادو تصدیق',
-                        'بررسی و تایید قباله‌های شرعی و اسناد قانونی',
-                        'Legal Title & Deed Verification')),
-                  ),
+                  serviceRow(tr(
+                    'د کورونو، ځمکو او اپارتمانونو پېر او پلور',
+                    'خرید و فروش حویلی، زمین و آپارتمان',
+                    'Buying & Selling Houses, Land & Apartments',
+                  )),
+                  serviceRow(tr(
+                    'د تجارتي دوکانونو او مارکیټونو کرایه او ګروي',
+                    'کرایه و گروی دوکان‌ها و مارکیت‌های تجارتی',
+                    'Commercial & Residential Rentals',
+                  )),
+                  serviceRow(tr(
+                    'د ودانیو انجنیري نقشه او بشپړ جوړول',
+                    'نقشه کشی انجنیری و اعمار کامل ساختمان‌ها',
+                    'Architectural Engineering & Construction',
+                  )),
+                  serviceRow(tr(
+                    'د شرعي قبالو او اسنادو قانوني څېړنه',
+                    'بررسی قانونی قباله‌های شرعی و اسناد',
+                    'Legal Title & Deed Verification',
+                  )),
                 ],
               ),
             ),
@@ -1357,17 +1829,36 @@ class _MainScreenState extends State<MainScreen> {
               backgroundColor: const Color(0xFF25D366),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
-            onPressed: () => openWhatsApp('سلام، زه د ښاري پراختيا له دفتر سره اړیکه نیسم.'),
-            icon: const Icon(Icons.call),
+            icon: const Icon(Icons.phone_in_talk),
             label: Text(
-              tr('مستقیم واټساپ (+93 70 706 5851)',
-                  'واتساپ مستقیم (+93 70 706 5851)',
-                  'Direct WhatsApp (+93 70 706 5851)'),
+              tr(
+                'مستقیم واټساپ (+93 70 706 5851)',
+                'واتساپ مستقیم (+93 70 706 5851)',
+                'Direct WhatsApp (+93 70 706 5851)',
+              ),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
+            onPressed: () => openWhatsApp(
+              'سلام ښاري پراختيا! زه غواړم له تاسو سره د ملکیت په اړه مشوره وکړم.',
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget serviceRow(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          const Icon(Icons.check_circle, color: Color(0xFFD4AF37), size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 14))),
         ],
       ),
     );
