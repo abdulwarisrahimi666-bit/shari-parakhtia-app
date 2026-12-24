@@ -731,33 +731,178 @@ class _MainScreenState extends State<MainScreen> {
   Widget buildAbout() {
     const navy = Color(0xFF0F2942);
     const gold = Color(0xFFD4AF37);
+
+    final services = [
+      tr(
+        'د کورونو، ځمکو او اپارتمانونو پېر او پلور',
+        'خرید و فروش منازل، زمین‌ها و آپارتمان‌ها',
+        'Buying & Selling Houses, Land & Apartments',
+      ),
+      tr(
+        'د تجارتي دوکانونو، مارکیټونو او استوګنځایونو کرایه او ګروي',
+        'کرایه و گروی دوکان‌های تجارتی، مارکیت‌ها و منازل',
+        'Commercial & Residential Rentals and Leases',
+      ),
+      tr(
+        'د ودانیو انجنیري نقشه، ډیزاین او بشپړ ساختماني قراردادونه',
+        'نقشه‌کشی انجنیری، دیزاین و قراردادهای کامل ساختمانی',
+        'Architectural Engineering, Design & Construction',
+      ),
+      tr(
+        'د شرعي قبالو، اسنادو او ملکیتونو قانوني ارزونه او ثبت',
+        'بررسی قانونی و ثبت قباله‌های شرعی و اسناد ملکیت',
+        'Legal Title, Deed Verification & Registration',
+      ),
+    ];
+
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       children: [
         Container(
           padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(color: navy, borderRadius: BorderRadius.circular(20)),
+          decoration: BoxDecoration(
+            color: navy,
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: Column(
             children: [
-              const Icon(Icons.apartment, size: 64, color: gold),
-              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(
+                  'assets/images/logo.png',
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
+                  errorBuilder: (c, e, s) =>
+                      const Icon(Icons.apartment, size: 64, color: gold),
+                ),
+              ),
+              const SizedBox(height: 14),
               Text(
-                tr('ښاري پراختيا ساختماني شرکت او رهنمايي معاملات',
-                    'شرکت ساختمانی و رهنمای معاملات شهری پراختیا',
-                    'Shari Parakhtia Construction & Real Estate'),
+                tr(
+                  'ښاري پراختيا ساختماني شرکت او رهنمايي معاملات',
+                  'شرکت ساختمانی و رهنمای معاملات شهری پراختیا',
+                  'Shari Parakhtia Construction & Real Estate',
+                ),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr(
+                  'کندهار، افغانستان',
+                  'قندهار، افغانستان',
+                  'Kandahar, Afghanistan',
+                ),
+                style: const TextStyle(
+                  color: gold,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.phone, color: Colors.green),
-            title: Text(tr('واټساپ او اړیکه', 'واتساپ و تماس', 'WhatsApp & Phone')),
-            subtitle: const Text('+93 70 706 5851'),
-            onTap: () => openWhatsApp('سلام ښاري پراختيا!'),
+          elevation: 2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('زموږ خدمات', 'خدمات ما', 'Our Services'),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Divider(height: 20),
+                ...services.map(
+                  (s) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.check_circle, color: gold, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            s,
+                            style: const TextStyle(fontSize: 15),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          elevation: 2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.location_on, color: navy),
+                title: Text(tr('د دفتر پته', 'آدرس دفتر', 'Office Address')),
+                subtitle: Text(tr(
+                  'کندهار ښار، افغانستان',
+                  'شهر قندهار، افغانستان',
+                  'Kandahar City, Afghanistan',
+                )),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.access_time, color: navy),
+                title: Text(tr('د کار وخت', 'ساعات کاری', 'Working Hours')),
+                subtitle: Text(tr(
+                  'شنبه تر پنجشنبه: ۸:۰۰ سهار – ۵:۰۰ ماښام',
+                  'شنبه تا پنجشنبه: ۸:۰۰ صبح – ۵:۰۰ عصر',
+                  'Saturday – Thursday: 8:00 AM – 5:00 PM',
+                )),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF25D366),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          onPressed: () => openWhatsApp(
+            tr(
+              'سلام ښاري پراختيا! زه د خدماتو او ملکیتونو په اړه معلومات غواړم.',
+              'سلام شهری پراختیا! در مورد خدمات و ملکیت‌ها معلومات می‌خواهم.',
+              'Hello Shari Parakhtia! I need information about your properties and services.',
+            ),
+          ),
+          icon: const Icon(Icons.chat),
+          label: Text(
+            tr(
+              'مستقیم واټساپ (+93 70 706 5851)',
+              'واتساپ مستقیم (+93 70 706 5851)',
+              'Direct WhatsApp (+93 70 706 5851)',
+            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
         ),
       ],
@@ -955,7 +1100,6 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 14),
-        // Photo & Video buttons
         Row(
           children: [
             Expanded(
