@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "809008899133",
+    "project_id": "shari-parkhtia",
+    "storage_bucket": "shari-parkhtia.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:809008899133:android:bca8fa6257b1e8a646f654",
+        "android_client_info": {
+          "package_name": "com.example.shari_parakhtia"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYVTsmuETIX9J2eLuTCk5rEsgAj6mdAjo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
