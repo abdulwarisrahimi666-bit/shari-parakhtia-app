@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() {
@@ -29,20 +28,18 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
     final isRtl = currentLang != AppLang.en;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'ښاري پراختيا ساختماني شرکت',
+      title: 'Shari Parakhtia',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0F2537),
-          primary: const Color(0xFF0F2537),
+          seedColor: const Color(0xFF0F2942),
           secondary: const Color(0xFFD4AF37),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF4F6F9),
         useMaterial3: true,
         fontFamily: 'Roboto',
       ),
       home: Directionality(
         textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
-        child: HomePage(
+        child: MainScreen(
           lang: currentLang,
           onLangChanged: changeLang,
         ),
@@ -53,323 +50,232 @@ class _ShariParakhtiaAppState extends State<ShariParakhtiaApp> {
 
 class PropertyItem {
   final String id;
-  final String dealType; // sale, rent, project
-  final String categoryKey; // house, apartment, land, shop, project
-  final Map<AppLang, String> title;
-  final Map<AppLang, String> location;
-  final Map<AppLang, String> price;
-  final Map<AppLang, String> area;
-  final int rooms;
-  final int baths;
-  final Map<AppLang, String> docs;
-  final Map<AppLang, String> description;
-  final IconData fallbackIcon;
-  final Color cardColor;
+  final String titlePs;
+  final String titleFa;
+  final String titleEn;
+  final String catKey;
+  final String dealPs;
+  final String dealFa;
+  final String dealEn;
+  final String price;
+  final String locationPs;
+  final String locationFa;
+  final String locationEn;
+  final String area;
+  final String rooms;
+  final String docPs;
+  final String docFa;
+  final String docEn;
+  final String descPs;
+  final String descFa;
+  final String descEn;
+  final IconData icon;
 
   const PropertyItem({
     required this.id,
-    required this.dealType,
-    required this.categoryKey,
-    required this.title,
-    required this.location,
+    required this.titlePs,
+    required this.titleFa,
+    required this.titleEn,
+    required this.catKey,
+    required this.dealPs,
+    required this.dealFa,
+    required this.dealEn,
     required this.price,
+    required this.locationPs,
+    required this.locationFa,
+    required this.locationEn,
     required this.area,
     required this.rooms,
-    required this.baths,
-    required this.docs,
-    required this.description,
-    required this.fallbackIcon,
-    required this.cardColor,
+    required this.docPs,
+    required this.docFa,
+    required this.docEn,
+    required this.descPs,
+    required this.descFa,
+    required this.descEn,
+    required this.icon,
   });
+
+  String title(AppLang l) =>
+      l == AppLang.ps ? titlePs : (l == AppLang.fa ? titleFa : titleEn);
+  String deal(AppLang l) =>
+      l == AppLang.ps ? dealPs : (l == AppLang.fa ? dealFa : dealEn);
+  String location(AppLang l) =>
+      l == AppLang.ps ? locationPs : (l == AppLang.fa ? locationFa : locationEn);
+  String doc(AppLang l) =>
+      l == AppLang.ps ? docPs : (l == AppLang.fa ? docFa : docEn);
+  String desc(AppLang l) =>
+      l == AppLang.ps ? descPs : (l == AppLang.fa ? descFa : descEn);
 }
 
-const List<PropertyItem> properties = [
-  PropertyItem(
+final List<PropertyItem> initialProperties = [
+  const PropertyItem(
     id: 'SP-101',
-    dealType: 'sale',
-    categoryKey: 'house',
-    title: {
-      AppLang.ps: 'عصري دوه پوړیزه حویلي',
-      AppLang.fa: 'حویلی مدرن دو منزله',
-      AppLang.en: 'Modern 2-Story Luxury House',
-    },
-    location: {
-      AppLang.ps: 'عینو مېنه، کندهار',
-      AppLang.fa: 'عینو مینه، قندهار',
-      AppLang.en: 'Aino Mina, Kandahar',
-    },
-    price: {
-      AppLang.ps: '85,000 USD',
-      AppLang.fa: '85,000 USD',
-      AppLang.en: '85,000 USD',
-    },
-    area: {
-      AppLang.ps: '300 متر مربع (3 بسوې)',
-      AppLang.fa: '300 متر مربع (3 بسوه)',
-      AppLang.en: '300 Sq. Meters (3 Biswa)',
-    },
-    rooms: 6,
-    baths: 4,
-    docs: {
-      AppLang.ps: 'شرعي قباله او د شرکت رسمي سند',
-      AppLang.fa: 'قباله شرعی و سند رسمی شرکت',
-      AppLang.en: 'Legal Sharia Deed & Official Title',
-    },
-    description: {
-      AppLang.ps: 'په عینو مېنه کې په عصري نقشه جوړه شوې پخه حویلي، چې د موټرو پارکینګ، شنې ساحې، او د لمریزې برېښنا سیستم لري.',
-      AppLang.fa: 'حویلی پخته ساخته شده با نقشه مدرن در عینو مینه، دارای پارکینگ موتر، ساحه سبز و سیستم برق آفتابی.',
-      AppLang.en: 'Newly built modern brick house in Aino Mina featuring car parking, green yard, and solar power system.',
-    },
-    fallbackIcon: Icons.villa_rounded,
-    cardColor: Color(0xFF1B3B5A),
+    titlePs: 'عصري دوه پوړیزه حویلي',
+    titleFa: 'حویلی عصری دو طبقه',
+    titleEn: 'Modern 2-Story House',
+    catKey: 'house',
+    dealPs: 'د خرڅلاو لپاره',
+    dealFa: 'برای فروش',
+    dealEn: 'For Sale',
+    price: '85,000 USD',
+    locationPs: 'عینو مېنه، کندهار',
+    locationFa: 'عینو مینه، قندهار',
+    locationEn: 'Aino Mina, Kandahar',
+    area: '400 m²',
+    rooms: '6 Rooms / 4 Baths',
+    docPs: 'شرعي قباله',
+    docFa: 'قباله شرعی',
+    docEn: 'Official Legal Deed',
+    descPs: 'نوي جوړه شوې عصري حویلي له ټولو سهولتونو، پارکینګ او شنې ساحې سره.',
+    descFa: 'حویلی نوساز و عصری دارای پارکینگ، ساحه سبز و تمام امکانات.',
+    descEn: 'Newly built luxury house with parking, green yard, and modern finish.',
+    icon: Icons.villa,
   ),
-  PropertyItem(
+  const PropertyItem(
     id: 'SP-102',
-    dealType: 'sale',
-    categoryKey: 'apartment',
-    title: {
-      AppLang.ps: '۴ کوټه‌یز عصري اپارتمان',
-      AppLang.fa: 'آپارتمان مدرن ۴ اتاقه',
-      AppLang.en: '4-Bedroom Executive Apartment',
-    },
-    location: {
-      AppLang.ps: 'ښار نو، کندهار',
-      AppLang.fa: 'شهر نو، قندهار',
-      AppLang.en: 'Shahr-e-Naw, Kandahar',
-    },
-    price: {
-      AppLang.ps: '42,000 USD',
-      AppLang.fa: '42,000 USD',
-      AppLang.en: '42,000 USD',
-    },
-    area: {
-      AppLang.ps: '185 متر مربع',
-      AppLang.fa: '185 متر مربع',
-      AppLang.en: '185 Sq. Meters',
-    },
-    rooms: 4,
-    baths: 3,
-    docs: {
-      AppLang.ps: 'پاکه قباله او د ملکیت سند',
-      AppLang.fa: 'قباله پاک و سند ملکیت',
-      AppLang.en: 'Clear Title Deed',
-    },
-    description: {
-      AppLang.ps: 'په دریم پوړ کې روښانه او هوا داره اپارتمان، د ۲۴ ساعته لېفټ، مرکز ګرمۍ او امنیتي کمرو سهولت لري.',
-      AppLang.fa: 'آپارتمان روشن و دلباز در منزل سوم، دارای لفت ۲۴ ساعته، مرکز گرمی و کمره های امنیتی.',
-      AppLang.en: 'Bright 3rd-floor apartment with 24/7 elevator, central heating, and CCTV security.',
-    },
-    fallbackIcon: Icons.apartment_rounded,
-    cardColor: Color(0xFF2C4D6E),
+    titlePs: 'درې کوټه‌ییز لوکس اپارتمان',
+    titleFa: 'آپارتمان لوکس سه اتاقه',
+    titleEn: '3-Bedroom Luxury Apartment',
+    catKey: 'apartment',
+    dealPs: 'د خرڅلاو لپاره',
+    dealFa: 'برای فروش',
+    dealEn: 'For Sale',
+    price: '42,000 USD',
+    locationPs: 'ښار نو، کندهار',
+    locationFa: 'شهر نو، قندهار',
+    locationEn: 'Shahr-e-Naw, Kandahar',
+    area: '145 m²',
+    rooms: '3 Rooms / 2 Baths',
+    docPs: 'شرعي قباله',
+    docFa: 'قباله شرعی',
+    docEn: 'Official Legal Deed',
+    descPs: 'په څلورم پوړ کې له لفټ، ۲۴ ساعته برېښنا او مرکز ګرمۍ سره.',
+    descFa: 'در منزل چهارم دارای لفت، برق ۲۴ ساعته و مرکزگرمی.',
+    descEn: '4th floor apartment with elevator, 24/7 power, and central heating.',
+    icon: Icons.apartment,
   ),
-  PropertyItem(
+  const PropertyItem(
     id: 'SP-103',
-    dealType: 'sale',
-    categoryKey: 'land',
-    title: {
-      AppLang.ps: 'تجارتي او استوګنیزه نمره ځمکه',
-      AppLang.fa: 'نمره زمین تجارتی و رهایشی',
-      AppLang.en: 'Prime Commercial & Residential Plot',
-    },
-    location: {
-      AppLang.ps: 'د هوايي ډګر سړک، کندهار',
-      AppLang.fa: 'سرک میدان هوایی، قندهار',
-      AppLang.en: 'Airport Road, Kandahar',
-    },
-    price: {
-      AppLang.ps: '55,000 USD',
-      AppLang.fa: '55,000 USD',
-      AppLang.en: '55,000 USD',
-    },
-    area: {
-      AppLang.ps: '500 متر مربع (5 بسوې)',
-      AppLang.fa: '500 متر مربع (5 بسوه)',
-      AppLang.en: '500 Sq. Meters (5 Biswa)',
-    },
-    rooms: 0,
-    baths: 0,
-    docs: {
-      AppLang.ps: 'رسمي شرعي قباله',
-      AppLang.fa: 'قباله شرعی رسمی',
-      AppLang.en: 'Official Sharia Deed',
-    },
-    description: {
-      AppLang.ps: 'عمومي سړک ته نږدې همواره نمره ځمکه چې د مارکیټ، کلینیک یا لویې حویلۍ د جوړولو لپاره غوره موقعیت لري.',
-      AppLang.fa: 'نمره زمین هموار نزدیک سرک عمومی با موقعیت عالی برای ساخت مارکیت، کلینیک یا حویلی بزرگ.',
-      AppLang.en: 'Flat plot near the main road, ideal for building a commercial plaza, clinic, or large residence.',
-    },
-    fallbackIcon: Icons.landscape_rounded,
-    cardColor: Color(0xFF1F4E5F),
+    titlePs: 'تجارتي دوکان او مارکیټ ساحه',
+    titleFa: 'دوکان تجارتی در موقعیت عالی',
+    titleEn: 'Prime Commercial Shop',
+    catKey: 'commercial',
+    dealPs: 'د کرایې لپاره',
+    dealFa: 'برای کرایه',
+    dealEn: 'For Rent',
+    price: '25,000 AFN / Month',
+    locationPs: 'چوک شهدا، کندهار',
+    locationFa: 'چوک شهدا، قندهار',
+    locationEn: 'Shahidan Square, Kandahar',
+    area: '45 m²',
+    rooms: '1 Hall + Storage',
+    docPs: 'رسمي قرارداد',
+    docFa: 'قرارداد رسمی',
+    docEn: 'Official Lease Contract',
+    descPs: 'د هر ډول سوداګرۍ، بانک او دفتر لپاره پر عمومي سړک مناسب ځای.',
+    descFa: 'موقعیت عالی بر سر سرک عمومی مناسب برای تجارت، دفتر و بانک.',
+    descEn: 'Main road commercial shop ideal for retail business, office, or bank.',
+    icon: Icons.store_mall_directory,
   ),
-  PropertyItem(
+  const PropertyItem(
     id: 'SP-104',
-    dealType: 'rent',
-    categoryKey: 'shop',
-    title: {
-      AppLang.ps: 'دوه تجارتي دوکانونه (د کرایې لپاره)',
-      AppLang.fa: 'دو باب دکان تجارتی (کرایی)',
-      AppLang.en: 'Double Commercial Retail Shops',
-    },
-    location: {
-      AppLang.ps: 'شهیدانو څلورلارې، کندهار',
-      AppLang.fa: 'چهارراهی شهدا، قندهار',
-      AppLang.en: 'Shaheedano Square, Kandahar',
-    },
-    price: {
-      AppLang.ps: '18,000 AFN / میاشت',
-      AppLang.fa: '18,000 AFN / ماهانه',
-      AppLang.en: '18,000 AFN / Month',
-    },
-    area: {
-      AppLang.ps: '60 متر مربع',
-      AppLang.fa: '60 متر مربع',
-      AppLang.en: '60 Sq. Meters',
-    },
-    rooms: 2,
-    baths: 1,
-    docs: {
-      AppLang.ps: 'د رهنمايي رسمي کرایه خط',
-      AppLang.fa: 'کرایه خط رسمی رهنمای معاملات',
-      AppLang.en: 'Official Rental Agreement',
-    },
-    description: {
-      AppLang.ps: 'په ګڼ مېشته تجارتي سیمه کې دوه عصري دوکانونه، د عمده او پرچون کاروبار یا دفتر لپاره چمتو دي.',
-      AppLang.fa: 'دو باب دکان مدرن در ساحه مزدحم تجارتی، آماده برای کاروبار عمده، پرچون یا دفتر.',
-      AppLang.en: 'Two modern retail shops in a busy commercial hub, ready for wholesale, retail, or office use.',
-    },
-    fallbackIcon: Icons.storefront_rounded,
-    cardColor: Color(0xFF3A506B),
+    titlePs: 'د استوګنې او پانګونې ځمکه',
+    titleFa: 'زمین رهایشی و تجارتی',
+    titleEn: 'Residential & Investment Plot',
+    catKey: 'land',
+    dealPs: 'د خرڅلاو لپاره',
+    dealFa: 'برای فروش',
+    dealEn: 'For Sale',
+    price: '30,000 USD',
+    locationPs: 'دامان / نوي ښارګوټی، کندهار',
+    locationFa: 'دامان / شهرک جدید، قندهار',
+    locationEn: 'Daman / New Township, Kandahar',
+    area: '500 m² (5 Biswas)',
+    rooms: 'Open Plot',
+    docPs: 'شرعي او دولتي اسناد',
+    docFa: 'اسناد شرعی و دولتی',
+    docEn: 'Verified Legal Title',
+    descPs: 'پاخه سړکونه، د اوبو او برېښنا شبکه او د پانګونې غوره فرصت.',
+    descFa: 'سرک های پخته، شبکه آب و برق و فرصت عالی برای سرمایه گذاری.',
+    descEn: 'Paved roads, water and electricity access, great investment value.',
+    icon: Icons.landscape,
   ),
-  PropertyItem(
+  const PropertyItem(
     id: 'SP-105',
-    dealType: 'project',
-    categoryKey: 'project',
-    title: {
-      AppLang.ps: 'د ودانیو انجنیري نقشه او قرارداد',
-      AppLang.fa: 'نقشه انجنیری و قرارداد ساختمانی',
-      AppLang.en: 'Architectural Design & Turnkey Construction',
-    },
-    location: {
-      AppLang.ps: 'ټول افغانستان (مرکز کندهار)',
-      AppLang.fa: 'سراسر افغانستان (مرکز قندهار)',
-      AppLang.en: 'All Afghanistan (HQ Kandahar)',
-    },
-    price: {
-      AppLang.ps: 'د قرارداد له مخې',
-      AppLang.fa: 'مطابق قرارداد',
-      AppLang.en: 'Custom Contract Quote',
-    },
-    area: {
-      AppLang.ps: 'له 200 تر 5000 متر مربع',
-      AppLang.fa: 'از 200 تا 5000 متر مربع',
-      AppLang.en: '200 to 5,000+ Sq. Meters',
-    },
-    rooms: 0,
-    baths: 0,
-    docs: {
-      AppLang.ps: 'د شرکت رسمي جواز او تضمین',
-      AppLang.fa: 'جواز رسمی شرکت و تضمین کیفیت',
-      AppLang.en: 'Licensed Engineering & Warranty',
-    },
-    description: {
-      AppLang.ps: 'ښاري پراختيا ساختماني شرکت ستاسو د کورونو، تجارتي مارکیټونو او جوماتونو 3D نقشې، برآورد او اساسي جوړونه په لوړ کیفیت ترسره کوي.',
-      AppLang.fa: 'شرکت ساختمانی انکشاف شهری نقشه های 3D، برآورد و اعمار اساسی منازل، مارکیت های تجارتی و مساجد را با کیفیت عالی انجام می دهد.',
-      AppLang.en: 'Shari Parakhtia Construction provides 3D architectural design, cost estimation, and turnkey construction for homes, plazas, and mosques.',
-    },
-    fallbackIcon: Icons.engineering_rounded,
-    cardColor: Color(0xFF0F2537),
+    titlePs: 'د ودانیو نقشه او ساختماني قرارداد',
+    titleFa: 'نقشه کشی و قرارداد ساختمانی',
+    titleEn: 'Architectural Design & Construction',
+    catKey: 'construction',
+    dealPs: 'ساختماني خدمت',
+    dealFa: 'خدمات ساختمانی',
+    dealEn: 'Construction Service',
+    price: 'Negotiable',
+    locationPs: 'ټول افغانستان / کندهار',
+    locationFa: 'تمام افغانستان / قندهار',
+    locationEn: 'All Afghanistan / Kandahar',
+    area: 'Custom Size',
+    rooms: 'Full Engineering',
+    docPs: 'تضمین شوی قرارداد',
+    docFa: 'قرارداد تضمین شده',
+    docEn: 'Guaranteed Contract',
+    descPs: 'د عصري کورونو، مارکیټونو او ودانیو انجنیري ډیزاین او بشپړ جوړول.',
+    descFa: 'دیزاین انجنیری و اعمار کامل منازل عصری، مارکیت ها و تعمیرات.',
+    descEn: 'Complete architectural engineering, 3D modeling, and building construction.',
+    icon: Icons.engineering,
   ),
 ];
 
-class HomePage extends StatefulWidget {
+class MainScreen extends StatefulWidget {
   final AppLang lang;
-  final void Function(AppLang) onLangChanged;
+  final ValueChanged<AppLang> onLangChanged;
 
-  const HomePage({
+  const MainScreen({
     super.key,
     required this.lang,
     required this.onLangChanged,
   });
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<MainScreen> createState() => _MainScreenState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _MainScreenState extends State<MainScreen> {
   int tabIndex = 0;
   String selectedCat = 'all';
-  String searchQuery = '';
+  String query = '';
+  final List<PropertyItem> allItems = List.from(initialProperties);
 
-  String t(Map<AppLang, String> map) => map[widget.lang] ?? map[AppLang.ps]!;
-
-  String get appTitle => t({
-        AppLang.ps: 'ښاري پراختيا ساختماني شرکت',
-        AppLang.fa: 'شرکت ساختمانی انکشاف شهری',
-        AppLang.en: 'Shari Parakhtia Real Estate',
-      });
-
-  String get subtitle => t({
-        AppLang.ps: 'ساختماني چارې او رهنمايي معاملات',
-        AppLang.fa: 'امور ساختمانی و رهنمای معاملات',
-        AppLang.en: 'Construction & Property Dealership',
-      });
-
-  String catLabel(String key) {
-    switch (key) {
-      case 'all':
-        return t({AppLang.ps: 'ټول', AppLang.fa: 'همه', AppLang.en: 'All'});
-      case 'house':
-        return t({AppLang.ps: 'کورونه', AppLang.fa: 'منازل', AppLang.en: 'Houses'});
-      case 'apartment':
-        return t({AppLang.ps: 'اپارتمانونه', AppLang.fa: 'آپارتمان ها', AppLang.en: 'Apartments'});
-      case 'land':
-        return t({AppLang.ps: 'ځمکې', AppLang.fa: 'زمین ها', AppLang.en: 'Land & Plots'});
-      case 'shop':
-        return t({AppLang.ps: 'دوکانونه', AppLang.fa: 'دکان ها', AppLang.en: 'Shops'});
-      case 'project':
-        return t({AppLang.ps: 'ساختماني پروژې', AppLang.fa: 'پروژه ها', AppLang.en: 'Projects'});
-      default:
-        return key;
-    }
+  String tr(String ps, String fa, String en) {
+    if (widget.lang == AppLang.ps) return ps;
+    if (widget.lang == AppLang.fa) return fa;
+    return en;
   }
 
-  String dealBadge(String dealType) {
-    switch (dealType) {
-      case 'sale':
-        return t({AppLang.ps: 'د خرڅلاو لپاره', AppLang.fa: 'برای فروش', AppLang.en: 'FOR SALE'});
-      case 'rent':
-        return t({AppLang.ps: 'د کرایې لپاره', AppLang.fa: 'برای کرایه', AppLang.en: 'FOR RENT'});
-      case 'project':
-        return t({AppLang.ps: 'قراردادي پروژه', AppLang.fa: 'پروژه قراردادی', AppLang.en: 'PROJECT'});
-      default:
-        return dealType;
-    }
-  }
-
-  List<PropertyItem> get visibleProperties {
-    return properties.where((item) {
-      final catMatch = selectedCat == 'all' || item.categoryKey == selectedCat;
-      final q = searchQuery.toLowerCase();
-      final textMatch = t(item.title).toLowerCase().contains(q) ||
-          t(item.location).toLowerCase().contains(q) ||
+  List<PropertyItem> get filtered {
+    return allItems.where((item) {
+      final catMatch = selectedCat == 'all' || item.catKey == selectedCat;
+      final q = query.toLowerCase();
+      final textMatch = item.title(widget.lang).toLowerCase().contains(q) ||
+          item.location(widget.lang).toLowerCase().contains(q) ||
           item.id.toLowerCase().contains(q);
       return catMatch && textMatch;
     }).toList();
   }
 
-  Future<void> launchExternal(String urlStr) async {
-    final uri = Uri.parse(urlStr);
+  Future<void> openWhatsApp(String text) async {
+    final encoded = Uri.encodeComponent(text);
+    final url = Uri.parse('https://wa.me/93707065851?text=$encoded');
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      await launchUrl(url, mode: LaunchMode.externalApplication);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(t({
-              AppLang.ps: 'اپلیکیشن خلاص نشو، مهرباني وکړئ بیا هڅه وکړئ.',
-              AppLang.fa: 'برنامه باز نشد، لطفا دوباره تلاش کنید.',
-              AppLang.en: 'Could not open app, please try again.',
-            })),
+            content: Text(tr(
+              'واټساپ خلاص نشو',
+              'واتساپ باز نشد',
+              'Could not open WhatsApp',
+            )),
           ),
         );
       }
@@ -378,82 +284,71 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F6F9),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F2537),
+        backgroundColor: navy,
         foregroundColor: Colors.white,
-        elevation: 2,
+        titleSpacing: 12,
         title: Row(
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: Image.asset(
                 'assets/images/logo.png',
-                width: 36,
-                height: 36,
+                width: 34,
+                height: 34,
                 fit: BoxFit.cover,
-                errorBuilder: (c, e, s) => const Icon(
-                  Icons.apartment,
-                  color: Color(0xFFD4AF37),
-                  size: 30,
-                ),
+                errorBuilder: (c, e, s) =>
+                    const Icon(Icons.apartment, color: gold, size: 30),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    appTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFD4AF37),
-                    ),
-                  ),
-                ],
+              child: Text(
+                tr(
+                  'ښاري پراختيا',
+                  'شهری پراختیا',
+                  'Shari Parakhtia',
+                ),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
               ),
             ),
           ],
         ),
         actions: [
           PopupMenuButton<AppLang>(
-            tooltip: 'Language / ژبه',
+            initialValue: widget.lang,
             onSelected: widget.onLangChanged,
+            tooltip: 'Language',
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFFD4AF37),
+                color: gold.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: gold),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.language, size: 16, color: Color(0xFF0F2537)),
+                  const Icon(Icons.language, color: gold, size: 18),
                   const SizedBox(width: 4),
                   Text(
                     widget.lang == AppLang.ps
                         ? 'پښتو'
-                        : widget.lang == AppLang.fa
-                            ? 'دری'
-                            : 'EN',
+                        : (widget.lang == AppLang.fa ? 'دري' : 'EN'),
                     style: const TextStyle(
-                      color: Color(0xFF0F2537),
+                      color: Colors.white,
                       fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                      fontSize: 13,
                     ),
                   ),
                 ],
@@ -461,110 +356,252 @@ class _HomePageState extends State<HomePage> {
             ),
             itemBuilder: (context) => const [
               PopupMenuItem(value: AppLang.ps, child: Text('پښتو (Pashto)')),
-              PopupMenuItem(value: AppLang.fa, child: Text('دری (Dari)')),
+              PopupMenuItem(value: AppLang.fa, child: Text('دري (Dari)')),
               PopupMenuItem(value: AppLang.en, child: Text('English')),
             ],
           ),
         ],
       ),
       body: tabIndex == 0
-          ? buildExploreTab()
+          ? buildExplore()
           : tabIndex == 1
-              ? buildSubmitPropertyTab()
-              : buildCompanyAboutTab(),
+              ? buildSubmitProperty()
+              : buildAbout(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tabIndex,
-        onDestinationSelected: (idx) => setState(() => tabIndex = idx),
-        indicatorColor: const Color(0xFFD4AF37).withValues(alpha: 0.3),
+        onDestinationSelected: (i) => setState(() => tabIndex = i),
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.home_work_outlined),
-            selectedIcon: const Icon(Icons.home_work, color: Color(0xFF0F2537)),
-            label: t({AppLang.ps: 'ملکیتونه', AppLang.fa: 'املاک', AppLang.en: 'Properties'}),
+            selectedIcon: const Icon(Icons.home_work),
+            label: tr('ملکیتونه', 'ملکیت‌ها', 'Properties'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.add_business_outlined),
-            selectedIcon: const Icon(Icons.add_business, color: Color(0xFF0F2537)),
-            label: t({AppLang.ps: 'معامله ثبتول', AppLang.fa: 'ثبت ملکیت', AppLang.en: 'List Property'}),
+            selectedIcon: const Icon(Icons.add_business),
+            label: tr('ملکیت ثبتول', 'ثبت ملکیت', 'Post Property'),
           ),
           NavigationDestination(
-            icon: const Icon(Icons.business_center_outlined),
-            selectedIcon: const Icon(Icons.business_center, color: Color(0xFF0F2537)),
-            label: t({AppLang.ps: 'زموږ شرکت', AppLang.fa: 'درباره ما', AppLang.en: 'Company'}),
+            icon: const Icon(Icons.business_outlined),
+            selectedIcon: const Icon(Icons.business),
+            label: tr('زموږ په اړه', 'درباره ما', 'About Us'),
           ),
         ],
       ),
     );
   }
 
-  Widget buildExploreTab() {
-    final cats = ['all', 'house', 'apartment', 'land', 'shop', 'project'];
+  Widget buildExplore() {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+
+    final cats = [
+      {'key': 'all', 'label': tr('ټول', 'همه', 'All')},
+      {'key': 'house', 'label': tr('کورونه', 'حویلی‌ها', 'Houses')},
+      {'key': 'apartment', 'label': tr('اپارتمانونه', 'آپارتمان', 'Apartments')},
+      {'key': 'commercial', 'label': tr('تجارتي', 'تجارتی', 'Commercial')},
+      {'key': 'land', 'label': tr('ځمکې', 'زمین‌ها', 'Land')},
+      {'key': 'construction', 'label': tr('ساختماني', 'ساختمانی', 'Construction')},
+    ];
+
     return Column(
       children: [
         Container(
-          color: const Color(0xFF0F2537),
+          color: navy,
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
           child: TextField(
-            onChanged: (v) => setState(() => searchQuery = v),
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              hintText: t({
-                AppLang.ps: 'د کور، ځمکې یا سیمې نوم ولټوئ...',
-                AppLang.fa: 'جستجوی خانه، زمین یا منطقه...',
-                AppLang.en: 'Search house, plot, or location...',
-              }),
-              hintStyle: const TextStyle(color: Colors.white60, fontSize: 13),
-              prefixIcon: const Icon(Icons.search, color: Color(0xFFD4AF37)),
+              hintText: tr(
+                'کور، ځمکه، اپارتمان یا کوډ ولټوئ...',
+                'جستجوی خانه، زمین یا کد...',
+                'Search house, land, apartment...',
+              ),
+              hintStyle: const TextStyle(color: Colors.white70),
+              prefixIcon: const Icon(Icons.search, color: gold),
               filled: true,
               fillColor: Colors.white12,
-              contentPadding: const EdgeInsets.symmetric(vertical: 0),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide.none,
               ),
             ),
+            onChanged: (v) => setState(() => query = v),
           ),
         ),
         SizedBox(
-          height: 52,
+          height: 54,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             itemCount: cats.length,
             itemBuilder: (context, index) {
-              final key = cats[index];
-              final selected = selectedCat == key;
+              final c = cats[index];
+              final isSel = selectedCat == c['key'];
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: ChoiceChip(
-                  label: Text(catLabel(key)),
-                  selected: selected,
-                  selectedColor: const Color(0xFF0F2537),
+                  label: Text(c['label']!),
+                  selected: isSel,
+                  selectedColor: navy,
                   labelStyle: TextStyle(
-                    color: selected ? const Color(0xFFD4AF37) : Colors.black87,
+                    color: isSel ? Colors.white : Colors.black87,
                     fontWeight: FontWeight.bold,
                   ),
-                  onSelected: (_) => setState(() => selectedCat = key),
+                  onSelected: (_) => setState(() => selectedCat = c['key']!),
                 ),
               );
             },
           ),
         ),
         Expanded(
-          child: visibleProperties.isEmpty
+          child: filtered.isEmpty
               ? Center(
-                  child: Text(t({
-                    AppLang.ps: 'هیڅ ملکیت ونه موندل شو',
-                    AppLang.fa: 'هیچ ملکیتی یافت نشد',
-                    AppLang.en: 'No properties found',
-                  })),
+                  child: Text(tr(
+                    'کوم ملکیت ونه موندل شو',
+                    'ملکیتی یافت نشد',
+                    'No properties found',
+                  )),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(12),
-                  itemCount: visibleProperties.length,
+                  itemCount: filtered.length,
                   itemBuilder: (context, index) {
-                    final item = visibleProperties[index];
-                    return buildPropertyCard(item);
+                    final item = filtered[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => openDetails(item),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              height: 140,
+                              decoration: const BoxDecoration(
+                                color: navy,
+                                borderRadius: BorderRadius.vertical(
+                                  top: Radius.circular(16),
+                                ),
+                              ),
+                              child: Stack(
+                                children: [
+                                  Center(
+                                    child: Icon(
+                                      item.icon,
+                                      size: 72,
+                                      color: gold,
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 12,
+                                    right: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: gold,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        item.deal(widget.lang),
+                                        style: const TextStyle(
+                                          color: navy,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 12,
+                                    left: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black45,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        item.id,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.title(widget.lang),
+                                          style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        item.price,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFFB4860B),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on,
+                                        size: 16,
+                                        color: Colors.grey,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        item.location(widget.lang),
+                                        style:
+                                            const TextStyle(color: Colors.grey),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      _chipInfo(Icons.square_foot, item.area),
+                                      const SizedBox(width: 10),
+                                      _chipInfo(Icons.bed, item.rooms),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
                   },
                 ),
         ),
@@ -572,223 +609,301 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget buildPropertyCard(PropertyItem item) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      elevation: 3,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => Directionality(
-                textDirection: widget.lang != AppLang.en ? TextDirection.rtl : TextDirection.ltr,
-                child: PropertyDetailPage(
-                  item: item,
-                  lang: widget.lang,
-                  dealBadgeText: dealBadge(item.dealType),
-                  onWhatsApp: () => sendPropertyWhatsApp(item),
-                  onCall: () => launchExternal('tel:+93707065851'),
-                ),
-              ),
+  Widget _chipInfo(IconData icon, String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: const Color(0xFF0F2942)),
+          const SizedBox(width: 4),
+          Text(text, style: const TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  void openDetails(PropertyItem item) {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+    final isRtl = widget.lang != AppLang.en;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Directionality(
+          textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+          child: Scaffold(
+            appBar: AppBar(
+              backgroundColor: navy,
+              foregroundColor: Colors.white,
+              title: Text(item.id),
             ),
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 155,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [item.cardColor, const Color(0xFF0F2537)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Center(
-                    child: Icon(
-                      item.fallbackIcon,
-                      size: 76,
-                      color: const Color(0xFFD4AF37).withValues(alpha: 0.85),
-                    ),
+            body: ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                Container(
+                  height: 180,
+                  decoration: BoxDecoration(
+                    color: navy,
+                    borderRadius: BorderRadius.circular(18),
                   ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  child: Icon(item.icon, size: 95, color: gold),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.title(widget.lang),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD4AF37),
+                        color: gold,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        dealBadge(item.dealType),
+                        item.deal(widget.lang),
                         style: const TextStyle(
-                          color: Color(0xFF0F2537),
+                          color: navy,
                           fontWeight: FontWeight.bold,
-                          fontSize: 11,
                         ),
                       ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  item.price,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFB4860B),
                   ),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'ID: ${item.id}',
-                        style: const TextStyle(color: Colors.white, fontSize: 11),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 10,
-                    left: 12,
-                    right: 12,
-                    child: Row(
+                ),
+                const SizedBox(height: 14),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
                       children: [
-                        const Icon(Icons.location_on, color: Color(0xFFD4AF37), size: 16),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            t(item.location),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
+                        _specRow(
+                          tr('موقعیت', 'موقعیت', 'Location'),
+                          item.location(widget.lang),
+                        ),
+                        const Divider(),
+                        _specRow(
+                          tr('مساحت', 'مساحت', 'Area'),
+                          item.area,
+                        ),
+                        const Divider(),
+                        _specRow(
+                          tr('کوټې / جزییات', 'اتاق‌ها', 'Rooms / Specs'),
+                          item.rooms,
+                        ),
+                        const Divider(),
+                        _specRow(
+                          tr('اسناد', 'اسناد', 'Documents'),
+                          item.doc(widget.lang),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  tr('توضیحات:', 'توضیحات:', 'Description:'),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(item.desc(widget.lang), style: const TextStyle(fontSize: 15)),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1B8A3C),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () {
+                    final msg =
+                        'Assalamu Alaikum! I am interested in this property from Shari Parakhtia App:\n'
+                        'Code: ${item.id}\n'
+                        'Title: ${item.titleEn}\n'
+                        'Price: ${item.price}\n'
+                        'Location: ${item.locationEn}';
+                    openWhatsApp(msg);
+                  },
+                  icon: const Icon(Icons.chat),
+                  label: Text(tr(
+                    'د واټساپ له لارې پوښتنه او معامله',
+                    'گفتگو و معامله در واتساپ',
+                    'Inquire via WhatsApp',
+                  )),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () async {
+                    final uri = Uri.parse('tel:+93707065851');
+                    try {
+                      await launchUrl(uri);
+                    } catch (_) {}
+                  },
+                  icon: const Icon(Icons.phone),
+                  label: Text(tr(
+                    'مستقیم زنګ وهل (0707065851)',
+                    'تماس مستقیم (0707065851)',
+                    'Call Directly (0707065851)',
+                  )),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          t(item.title),
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F2537),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        t(item.price),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFFB8860B),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Icon(Icons.square_foot, size: 16, color: Colors.grey[700]),
-                      const SizedBox(width: 4),
-                      Text(t(item.area), style: TextStyle(color: Colors.grey[800], fontSize: 12)),
-                      if (item.rooms > 0) ...[
-                        const SizedBox(width: 14),
-                        Icon(Icons.bed, size: 16, color: Colors.grey[700]),
-                        const SizedBox(width: 4),
-                        Text('${item.rooms}', style: TextStyle(color: Colors.grey[800], fontSize: 12)),
-                      ],
-                      if (item.baths > 0) ...[
-                        const SizedBox(width: 14),
-                        Icon(Icons.bathtub_outlined, size: 16, color: Colors.grey[700]),
-                        const SizedBox(width: 4),
-                        Text('${item.baths}', style: TextStyle(color: Colors.grey[800], fontSize: 12)),
-                      ],
-                    ],
-                  ),
-                  const Divider(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => launchExternal('tel:+93707065851'),
-                          icon: const Icon(Icons.phone, size: 18),
-                          label: Text(t({AppLang.ps: 'زنګ', AppLang.fa: 'تماس', AppLang.en: 'Call'})),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F2537),
-                          ),
-                          onPressed: () => sendPropertyWhatsApp(item),
-                          icon: const Icon(Icons.chat, size: 18, color: Color(0xFFD4AF37)),
-                          label: Text(
-                            t({
-                              AppLang.ps: 'واټساپ پوښتنه',
-                              AppLang.fa: 'پرسش در واتساپ',
-                              AppLang.en: 'WhatsApp Inquiry',
-                            }),
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  void sendPropertyWhatsApp(PropertyItem item) {
-    final msg = Uri.encodeComponent(
-      'سلام! د ښاري پراختيا ساختماني شرکت او رهنمايي معاملات څخه د دې ملکیت په اړه معلومات غواړم:
-'
-      '🆔 کوډ: ${item.id}
-'
-      '🏠 ملکیت: ${t(item.title)}
-'
-      '📍 موقعیت: ${t(item.location)}
-'
-      '💰 بیه: ${t(item.price)}',
-    );
-    launchExternal('https://wa.me/93707065851?text=$msg');
-  }
-
-  Widget buildSubmitPropertyTab() {
-    return SubmitPropertyForm(
-      lang: widget.lang,
-      onSend: (String text) {
-        final msg = Uri.encodeComponent(text);
-        launchExternal('https://wa.me/93707065851?text=$msg');
-      },
+  Widget _specRow(String k, String v) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(k, style: const TextStyle(color: Colors.grey)),
+        Text(v, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ],
     );
   }
 
-  Widget buildCompanyAboutTab() {
+  Widget buildSubmitProperty() {
+    final ownerCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final typeCtrl = TextEditingController();
+    final locCtrl = TextEditingController();
+    final priceCtrl = TextEditingController();
+
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text(
+          tr(
+            'خپل ملکیت د خرڅلاو یا کرایې لپاره ثبت کړئ',
+            'ملکیت خود را برای فروش یا کرایه ثبت کنید',
+            'Submit Your Property for Sale or Rent',
+          ),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(tr(
+          'معلومات ولیکئ ترڅو زموږ دفتر درسره اړیکه ونیسي او ستاسو ملکیت په اپلیکیشن کې نشر کړي.',
+          'معلومات را وارد کنید تا دفتر ما با شما تماس بگیرد.',
+          'Fill out the details so our agency can list your property.',
+        )),
+        const SizedBox(height: 16),
+        TextField(
+          controller: ownerCtrl,
+          decoration: InputDecoration(
+            labelText: tr('ستاسو نوم', 'نام شما', 'Your Full Name'),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: phoneCtrl,
+          keyboardType: TextInputType.phone,
+          decoration: InputDecoration(
+            labelText: tr('د اړیکې شمېره', 'شماره تماس', 'Phone Number'),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: typeCtrl,
+          decoration: InputDecoration(
+            labelText: tr(
+              'د ملکیت ډول (کور، ځمکه، اپارتمان...)',
+              'نوع ملکیت (حویلی، زمین، آپارتمان...)',
+              'Property Type (House, Land, Apartment...)',
+            ),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: locCtrl,
+          decoration: InputDecoration(
+            labelText: tr('موقعیت او مساحت', 'موقعیت و مساحت', 'Location & Area'),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: priceCtrl,
+          decoration: InputDecoration(
+            labelText: tr('غوښتل شوې بیه', 'قیمت پیشنهادی', 'Asking Price'),
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF0F2942),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          onPressed: () {
+            if (ownerCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(tr(
+                    'مهرباني وکړئ نوم او شمېره ولیکئ',
+                    'لطفا نام و شماره تماس را وارد کنید',
+                    'Please enter your name and phone number',
+                  )),
+                ),
+              );
+              return;
+            }
+            final msg =
+                '*New Property Listing Request - Shari Parakhtia*\n'
+                'Owner: ${ownerCtrl.text.trim()}\n'
+                'Phone: ${phoneCtrl.text.trim()}\n'
+                'Type: ${typeCtrl.text.trim()}\n'
+                'Location/Area: ${locCtrl.text.trim()}\n'
+                'Price: ${priceCtrl.text.trim()}';
+            openWhatsApp(msg);
+          },
+          icon: const Icon(Icons.send),
+          label: Text(tr(
+            'د واټساپ له لارې دفتر ته لېږل',
+            'ارسال به دفتر از طریق واتساپ',
+            'Send Listing via WhatsApp',
+          )),
+        ),
+      ],
+    );
+  }
+
+  Widget buildAbout() {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -800,455 +915,79 @@ class _HomePageState extends State<HomePage> {
               width: 110,
               height: 110,
               fit: BoxFit.cover,
-              errorBuilder: (c, e, s) => const Icon(
-                Icons.apartment,
-                size: 90,
-                color: Color(0xFF0F2537),
-              ),
+              errorBuilder: (c, e, s) =>
+                  const Icon(Icons.apartment, size: 90, color: navy),
             ),
           ),
         ),
         const SizedBox(height: 14),
         Text(
-          appTitle,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF0F2537),
+          tr(
+            'ښاري پراختيا ساختماني شرکت او رهنمايي معاملات',
+            'شرکت ساختمانی و رهنمای معاملات شهری پراختیا',
+            'Shari Parakhtia Construction & Real Estate',
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          subtitle,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFFB8860B),
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'د عصري ودانیو جوړول، انجنیري نقشې، او د کورونو، اپارتمانونو، تجارتي مارکیټونو او ځمکو باوري پېر او پلور.',
+            'اعمار تعمیرات عصری، نقشه‌های انجنیری و خرید و فروش مطمئن منازل، آپارتمان‌ها و زمین‌ها.',
+            'Modern building construction, architectural design, and trusted buying, selling, and leasing of properties.',
           ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          t({
-            AppLang.ps:
-                'ښاري پراختيا ساختماني شرکت او رهنمايي معاملات ستاسو د کورونو، اپارتمانونو، تجارتي مارکیټونو او ځمکو د پېر، پلور، کرایې، ګروي او انجنیري ودانیزو پروژو د ترسره کولو تر ټولو باوري مرکز دی.',
-            AppLang.fa:
-                'شرکت ساختمانی انکشاف شهری و رهنمای معاملات معتبرترین مرکز برای خرید، فروش، کرایه، گروی منازل، آپارتمان ها، مارکیت های تجارتی و اجرای پروژه های انجنیری ساختمانی می باشد.',
-            AppLang.en:
-                'Shari Parakhtia Construction & Real Estate is your trusted partner for buying, selling, renting, and mortgaging houses, apartments, commercial plazas, and turnkey engineering projects.',
-          }),
           textAlign: TextAlign.center,
-          style: const TextStyle(height: 1.5),
+          style: const TextStyle(color: Colors.black54),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.person, color: Color(0xFF0F2537)),
-                title: Text(t({
-                  AppLang.ps: 'د شرکت رئیس / مسؤل',
-                  AppLang.fa: 'رئیس / مسؤل شرکت',
-                  AppLang.en: 'Managing Director',
-                })),
+                leading: const Icon(Icons.person, color: gold),
+                title: Text(tr('رئیس / مسؤل', 'رئیس / مسؤل', 'Managing Director')),
                 subtitle: const Text('Abdul Waris Rahimy'),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.phone_in_talk, color: Color(0xFF0F2537)),
-                title: Text(t({
-                  AppLang.ps: 'د اړیکې او واټساپ شمېره',
-                  AppLang.fa: 'شماره تماس و واتساپ',
-                  AppLang.en: 'Phone & WhatsApp',
-                })),
+                leading: const Icon(Icons.phone, color: gold),
+                title: Text(tr(
+                  'د اړیکې او واټساپ شمېره',
+                  'شماره تماس و واتساپ',
+                  'Phone & WhatsApp',
+                )),
                 subtitle: const Text('0707065851'),
-                trailing: const Icon(Icons.call, color: Colors.green),
-                onTap: () => launchExternal('tel:+93707065851'),
+                onTap: () async {
+                  final uri = Uri.parse('tel:+93707065851');
+                  try {
+                    await launchUrl(uri);
+                  } catch (_) {}
+                },
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.email, color: Color(0xFF0F2537)),
-                title: Text(t({
-                  AppLang.ps: 'برېښنالیک (Email)',
-                  AppLang.fa: 'ایمیل آدرس',
-                  AppLang.en: 'Official Email',
-                })),
+                leading: const Icon(Icons.email, color: gold),
+                title: Text(tr('برېښنالیک', 'ایمیل', 'Email Address')),
                 subtitle: const Text('abdulwarisrahimi666@gmail.com'),
-                onTap: () => launchExternal('mailto:abdulwarisrahimi666@gmail.com'),
+                onTap: () async {
+                  final uri = Uri.parse('mailto:abdulwarisrahimi666@gmail.com');
+                  try {
+                    await launchUrl(uri);
+                  } catch (_) {}
+                },
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.location_city, color: Color(0xFF0F2537)),
-                title: Text(t({
-                  AppLang.ps: 'مرکزي دفتر',
-                  AppLang.fa: 'دفتر مرکزی',
-                  AppLang.en: 'Head Office',
-                })),
-                subtitle: Text(t({
-                  AppLang.ps: 'کندهار، افغانستان',
-                  AppLang.fa: 'قندهار، افغانستان',
-                  AppLang.en: 'Kandahar, Afghanistan',
-                })),
+                leading: const Icon(Icons.location_city, color: gold),
+                title: Text(tr('اصلي دفتر', 'دفتر مرکزی', 'Head Office')),
+                subtitle: Text(tr(
+                  'کندهار، افغانستان',
+                  'قندهار، افغانستان',
+                  'Kandahar, Afghanistan',
+                )),
               ),
             ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class PropertyDetailPage extends StatelessWidget {
-  final PropertyItem item;
-  final AppLang lang;
-  final String dealBadgeText;
-  final VoidCallback onWhatsApp;
-  final VoidCallback onCall;
-
-  const PropertyDetailPage({
-    super.key,
-    required this.item,
-    required this.lang,
-    required this.dealBadgeText,
-    required this.onWhatsApp,
-    required this.onCall,
-  });
-
-  String t(Map<AppLang, String> map) => map[lang] ?? map[AppLang.ps]!;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0F2537),
-        foregroundColor: Colors.white,
-        title: Text(t({
-          AppLang.ps: 'د ملکیت بشپړ معلومات',
-          AppLang.fa: 'جزئیات کامل ملکیت',
-          AppLang.en: 'Property Specifications',
-        })),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            height: 190,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [item.cardColor, const Color(0xFF0F2537)],
-              ),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(item.fallbackIcon, size: 80, color: const Color(0xFFD4AF37)),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD4AF37),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '$dealBadgeText  •  ${item.id}',
-                    style: const TextStyle(
-                      color: Color(0xFF0F2537),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            t(item.title),
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF0F2537),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            t(item.price),
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFFB8860B),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  specRow(
-                    t({AppLang.ps: 'موقعیت:', AppLang.fa: 'موقعیت:', AppLang.en: 'Location:'}),
-                    t(item.location),
-                  ),
-                  const Divider(),
-                  specRow(
-                    t({AppLang.ps: 'مساحت:', AppLang.fa: 'مساحت:', AppLang.en: 'Total Area:'}),
-                    t(item.area),
-                  ),
-                  if (item.rooms > 0) ...[
-                    const Divider(),
-                    specRow(
-                      t({AppLang.ps: 'د کوټو شمېر:', AppLang.fa: 'تعداد اتاق ها:', AppLang.en: 'Bedrooms:'}),
-                      '${item.rooms}',
-                    ),
-                  ],
-                  if (item.baths > 0) ...[
-                    const Divider(),
-                    specRow(
-                      t({AppLang.ps: 'تشنابونه:', AppLang.fa: 'تشناب ها:', AppLang.en: 'Bathrooms:'}),
-                      '${item.baths}',
-                    ),
-                  ],
-                  const Divider(),
-                  specRow(
-                    t({AppLang.ps: 'قانوني اسناد:', AppLang.fa: 'اسناد قانونی:', AppLang.en: 'Legal Docs:'}),
-                    t(item.docs),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            t({AppLang.ps: 'تشریح او ځانګړتیاوې:', AppLang.fa: 'توضیحات و ویژگی ها:', AppLang.en: 'Description:'}),
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          Text(t(item.description), style: const TextStyle(height: 1.5)),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                  onPressed: onCall,
-                  icon: const Icon(Icons.phone),
-                  label: Text(t({AppLang.ps: 'مستقیم زنګ', AppLang.fa: 'تماس مستقیم', AppLang.en: 'Call Now'})),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F2537),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: onWhatsApp,
-                  icon: const Icon(Icons.chat, color: Color(0xFFD4AF37)),
-                  label: Text(
-                    t({
-                      AppLang.ps: 'د واټساپ له لارې معامله',
-                      AppLang.fa: 'معامله از طریق واتساپ',
-                      AppLang.en: 'Inquire on WhatsApp',
-                    }),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget specRow(String label, String val) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.w600)),
-        Flexible(
-          child: Text(
-            val,
-            textAlign: TextAlign.end,
-            style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F2537)),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class SubmitPropertyForm extends StatefulWidget {
-  final AppLang lang;
-  final void Function(String) onSend;
-
-  const SubmitPropertyForm({
-    super.key,
-    required this.lang,
-    required this.onSend,
-  });
-
-  @override
-  State<SubmitPropertyForm> createState() => _SubmitPropertyFormState();
-}
-
-class _SubmitPropertyFormState extends State<SubmitPropertyForm> {
-  final ownerCtrl = TextEditingController();
-  final phoneCtrl = TextEditingController();
-  final typeCtrl = TextEditingController();
-  final locationCtrl = TextEditingController();
-  final priceCtrl = TextEditingController();
-  final detailsCtrl = TextEditingController();
-
-  String t(Map<AppLang, String> map) => map[widget.lang] ?? map[AppLang.ps]!;
-
-  @override
-  void dispose() {
-    ownerCtrl.dispose();
-    phoneCtrl.dispose();
-    typeCtrl.dispose();
-    locationCtrl.dispose();
-    priceCtrl.dispose();
-    detailsCtrl.dispose();
-    super.dispose();
-  }
-
-  void submit() {
-    if (ownerCtrl.text.trim().isEmpty ||
-        phoneCtrl.text.trim().isEmpty ||
-        typeCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(t({
-            AppLang.ps: 'مهرباني وکړئ نوم، شمېره او د ملکیت ډول ولیکئ.',
-            AppLang.fa: 'لطفا نام، شماره و نوع ملکیت را بنویسید.',
-            AppLang.en: 'Please enter name, phone, and property type.',
-          })),
-        ),
-      );
-      return;
-    }
-
-    final text = '*نوې معامله / ملکیت ثبتول - ښاري پراختيا*
-'
-        '👤 نوم: ${ownerCtrl.text.trim()}
-'
-        '📞 شمېره: ${phoneCtrl.text.trim()}
-'
-        '🏠 د ملکیت/پروژې ډول: ${typeCtrl.text.trim()}
-'
-        '📍 موقعیت: ${locationCtrl.text.trim()}
-'
-        '💰 اټکلي بیه: ${priceCtrl.text.trim()}
-'
-        '📝 نور معلومات: ${detailsCtrl.text.trim()}';
-
-    widget.onSend(text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        Text(
-          t({
-            AppLang.ps: 'خپل ملکیت یا ساختماني پروژه ثبت کړئ',
-            AppLang.fa: 'ملکیت یا پروژه ساختمانی خود را ثبت کنید',
-            AppLang.en: 'Submit Your Property or Construction Project',
-          }),
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF0F2537),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          t({
-            AppLang.ps: 'که غواړئ خپل کور، ځمکه یا دوکان وپلورئ، په کرایه یې ورکړئ یا یې ودان کړئ، فورمه ډکه کړئ:',
-            AppLang.fa: 'اگر می خواهید خانه، زمین یا دکان خود را بفروشید، به کرایه دهید یا اعمار کنید، فورم را خانه پری نمایید:',
-            AppLang.en: 'Fill out the form below to sell, rent, or construct your property with our company:',
-          }),
-          style: const TextStyle(color: Colors.black54, fontSize: 13),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: ownerCtrl,
-          decoration: InputDecoration(
-            labelText: t({AppLang.ps: 'ستاسو بشپړ نوم', AppLang.fa: 'نام کامل شما', AppLang.en: 'Your Full Name'}),
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.person),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: phoneCtrl,
-          keyboardType: TextInputType.phone,
-          decoration: InputDecoration(
-            labelText: t({AppLang.ps: 'د اړیکې شمېره', AppLang.fa: 'شماره تماس', AppLang.en: 'Phone Number'}),
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.phone),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: typeCtrl,
-          decoration: InputDecoration(
-            labelText: t({
-              AppLang.ps: 'د معامله ډول (کور، ځمکه، اپارتمان، نقشه)',
-              AppLang.fa: 'نوع معامله (خانه، زمین، آپارتمان، نقشه)',
-              AppLang.en: 'Property / Service Type (House, Land, Design)',
-            }),
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.home_work),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: locationCtrl,
-          decoration: InputDecoration(
-            labelText: t({AppLang.ps: 'موقعیت / پته', AppLang.fa: 'موقعیت / آدرس', AppLang.en: 'Location / Address'}),
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.location_on),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: priceCtrl,
-          decoration: InputDecoration(
-            labelText: t({AppLang.ps: 'غوښتل شوې بیه / بودیجه', AppLang.fa: 'قیمت / بودجه پیشنهادی', AppLang.en: 'Expected Price / Budget'}),
-            border: const OutlineInputBorder(),
-            prefixIcon: const Icon(Icons.attach_money),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: detailsCtrl,
-          maxLines: 3,
-          decoration: InputDecoration(
-            labelText: t({AppLang.ps: 'نور مشخصات (مساحت، کوټې...)', AppLang.fa: 'سایر مشخصات (مساحت، اتاق ها...)', AppLang.en: 'Additional Details (Area, Rooms...)'}),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 20),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF0F2537),
-            padding: const EdgeInsets.symmetric(vertical: 15),
-          ),
-          onPressed: submit,
-          icon: const Icon(Icons.send, color: Color(0xFFD4AF37)),
-          label: Text(
-            t({
-              AppLang.ps: 'د واټساپ له لارې شرکت ته لېږل',
-              AppLang.fa: 'ارسال به شرکت از طریق واتساپ',
-              AppLang.en: 'Send to Company via WhatsApp',
-            }),
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
         ),
       ],
