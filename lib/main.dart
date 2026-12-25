@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +18,80 @@ void main() async {
 }
 
 enum AppLang { ps, fa, en }
+
+
+// Afghan Solar Hijri and tabular Hijri date helpers.
+// The lunar date is an estimate; the official date can differ by one day
+// depending on local moon sighting.
+const List<String> _solarMonths = [
+  'وری', 'غویی', 'غبرګولی', 'چنګاښ', 'زمری', 'وږی',
+  'تله', 'لړم', 'لیندۍ', 'مرغومی', 'سلواغه', 'کب'
+];
+const List<String> _hijriMonths = [
+  'محرم', 'صفر', 'ربیع الاول', 'ربیع الثاني', 'جمادی الاول',
+  'جمادی الثاني', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذوالقعده', 'ذوالحجه'
+];
+
+String _formatSolarDate(DateTime date) {
+  final gy = date.year;
+  final gm = date.month;
+  final gd = date.day;
+  final gdm = [0, 31, (gy % 4 == 0 && (gy % 100 != 0 || gy % 400 == 0)) ? 29 : 28,
+    31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  var dayNo = 365 * (gy - 1600) +
+      ((gy - 1600 + 3) ~/ 4) -
+      ((gy - 1600 + 99) ~/ 100) +
+      ((gy - 1600 + 399) ~/ 400);
+  for (var i = 1; i < gm; i++) {
+    dayNo += gdm[i];
+  }
+  dayNo += gd - 1;
+  var jDayNo = dayNo - 79;
+  final jNp = jDayNo ~/ 12053;
+  jDayNo %= 12053;
+  var jy = 979 + 33 * jNp + 4 * (jDayNo ~/ 1461);
+  jDayNo %= 1461;
+  if (jDayNo >= 366) {
+    jy += (jDayNo - 1) ~/ 365;
+    jDayNo = (jDayNo - 1) % 365;
+  }
+  final jm = jDayNo < 186 ? 1 + jDayNo ~/ 31 : 7 + (jDayNo - 186) ~/ 30;
+  final jd = 1 + (jDayNo < 186 ? jDayNo % 31 : (jDayNo - 186) % 30);
+  return '$jd ${_solarMonths[jm - 1]} $jy';
+}
+
+int _islamicToJdn(int year, int month, int day) {
+  return day +
+      ((29.5 * (month - 1)).ceil()) +
+      (year - 1) * 354 +
+      ((3 + 11 * year) ~/ 30) +
+      1948439;
+}
+
+String _formatHijriDate(DateTime date) {
+  final jdn = DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay + 2440588;
+  var year = ((30 * (jdn - 1948439) + 10646) ~/ 10631);
+  if (year < 1) year = 1;
+  var month = 1;
+  while (month < 12 && _islamicToJdn(year, month + 1, 1) <= jdn) {
+    month++;
+  }
+  final day = jdn - _islamicToJdn(year, month, 1) + 1;
+  return '$day ${_hijriMonths[month - 1]} $year';
+}
+
+String _formatGregorianDate(DateTime date) =>
+    '${date.day.toString().padLeft(2, '0')}-${date.month.toString().padLeft(2, '0')}-${date.year}';
+
+String _formatPostDate(dynamic value) {
+  DateTime? date;
+  if (value is Timestamp) date = value.toDate().toLocal();
+  if (value is DateTime) date = value.toLocal();
+  if (date == null) return '—';
+  final time = '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  return '${_formatGregorianDate(date)}  $time';
+}
+
 
 class ShariParakhtiaApp extends StatefulWidget {
   const ShariParakhtiaApp({super.key});
@@ -191,11 +267,22 @@ class _MainScreenState extends State<MainScreen> {
   String? currentUserPhone;
   String? currentUserName;
   String role = 'guest'; // 'super_admin', 'admin', 'user', 'guest'
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     loadSavedLogin();
+    _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> loadSavedLogin() async {
@@ -320,7 +407,8 @@ class _MainScreenState extends State<MainScreen> {
       appBar: AppBar(
         backgroundColor: navy,
         foregroundColor: Colors.white,
-        titleSpacing: 12,
+        toolbarHeight: 104,
+        titleSpacing: 8,
         title: Row(
           children: [
             ClipRRect(
@@ -335,10 +423,34 @@ class _MainScreenState extends State<MainScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                tr('ښاري پراختيا', 'شهری پراختیا', 'Shari Parakhtia'),
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr(
+                      'ښاري پراختيا ساختماني شرکت او رهنمايي معاملات',
+                      'شرکت ساختمانی و رهنمای معاملات شهری پراختیا',
+                      'Shari Parakhtia Construction & Real Estate',
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '${tr('میلادي', 'میلادی', 'Gregorian')}: ${_formatGregorianDate(_now)}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
+                  ),
+                  Text(
+                    '${tr('شمسي', 'شمسی', 'Solar Hijri')}: ${_formatSolarDate(_now)}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
+                  ),
+                  Text(
+                    '${tr('قمري', 'قمری', 'Hijri')}: ${_formatHijriDate(_now)}*',
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
+                  ),
+                ],
               ),
             ),
           ],
@@ -479,6 +591,8 @@ class _MainScreenState extends State<MainScreen> {
                   final doc = filtered[index];
                   final d = doc.data() as Map<String, dynamic>;
                   final String? imageBase64 = d['imageBase64'];
+                  final List imageUrls = (d['imageUrls'] is List) ? d['imageUrls'] as List : [];
+                  final List videoUrls = (d['videoUrls'] is List) ? d['videoUrls'] as List : [];
                   final String? videoUrl = d['videoUrl'];
                   Uint8List? imageBytes;
                   if (imageBase64 != null && imageBase64.isNotEmpty) {
@@ -506,7 +620,17 @@ class _MainScreenState extends State<MainScreen> {
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
-                                if (imageBytes != null)
+                                if (imageUrls.isNotEmpty)
+                                  ClipRRect(
+                                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                                    child: Image.network(
+                                      imageUrls.first.toString(),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) =>
+                                          const Center(child: Icon(Icons.broken_image, size: 60, color: gold)),
+                                    ),
+                                  )
+                                else if (imageBytes != null)
                                   ClipRRect(
                                     borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
                                     child: Image.memory(imageBytes, fit: BoxFit.cover),
@@ -525,7 +649,7 @@ class _MainScreenState extends State<MainScreen> {
                                     ),
                                   ),
                                 ),
-                                if (videoUrl != null && videoUrl.isNotEmpty)
+                                if ((videoUrl != null && videoUrl.isNotEmpty) || videoUrls.isNotEmpty)
                                   Positioned(
                                     bottom: 10,
                                     left: 10,
@@ -613,6 +737,17 @@ class _MainScreenState extends State<MainScreen> {
                                     ],
                                   ),
                                 ],
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.access_time, size: 15, color: Colors.grey),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '${tr('د خپرېدو نېټه:', 'تاریخ نشر:', 'Posted:')} ${_formatPostDate(d['createdAt'])}',
+                                      style: const TextStyle(color: Colors.grey, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
                               ],
                             ),
                           ),
@@ -630,6 +765,8 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   void openPropertyDetails(String docId, Map<String, dynamic> d, Uint8List? imageBytes) {
+    final List imageUrls = (d['imageUrls'] is List) ? d['imageUrls'] as List : [];
+    final List videoUrls = (d['videoUrls'] is List) ? d['videoUrls'] as List : [];
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -645,7 +782,20 @@ class _MainScreenState extends State<MainScreen> {
               controller: scrollCtrl,
               padding: const EdgeInsets.all(20),
               children: [
-                if (imageBytes != null)
+                if (imageUrls.isNotEmpty)
+                  SizedBox(
+                    height: 220,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: imageUrls.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) => ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.network(imageUrls[index].toString(), width: 280, fit: BoxFit.cover),
+                      ),
+                    ),
+                  )
+                else if (imageBytes != null)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: Image.memory(imageBytes, height: 220, fit: BoxFit.cover),
@@ -656,6 +806,12 @@ class _MainScreenState extends State<MainScreen> {
                 Text(
                   d['price'] ?? '',
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFFB4860B)),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.access_time),
+                  title: Text(tr('د خپرېدو نېټه او وخت', 'تاریخ و زمان نشر', 'Posted date & time')),
+                  subtitle: Text(_formatPostDate(d['createdAt'])),
                 ),
                 const Divider(height: 24),
                 ListTile(
@@ -675,18 +831,32 @@ class _MainScreenState extends State<MainScreen> {
                     title: Text(tr('تفصیل', 'توضیحات', 'Description')),
                     subtitle: Text(d['desc']),
                   ),
-                if (videoUrl.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      final uri = Uri.tryParse(videoUrl);
+                if (videoUrls.isNotEmpty || videoUrl.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(tr('ویډیوګانې', 'ویدیوها', 'Videos'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                  ...videoUrls.asMap().entries.map((entry) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.play_circle_fill),
+                    title: Text('${tr('ویډیو', 'ویدیو', 'Video')} ${entry.key + 1}'),
+                    onTap: () async {
+                      final uri = Uri.tryParse(entry.value.toString());
                       if (uri != null) {
                         await launchUrl(uri, mode: LaunchMode.externalApplication);
                       }
                     },
-                    icon: const Icon(Icons.play_circle_fill),
-                    label: Text(tr('د جایداد ویډیو کتل', 'مشاهده ویدیو ملکیت', 'Watch Property Video')),
-                  ),
+                  )),
+                  if (videoUrl.isNotEmpty)
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        final uri = Uri.tryParse(videoUrl);
+                        if (uri != null) {
+                          await launchUrl(uri, mode: LaunchMode.externalApplication);
+                        }
+                      },
+                      icon: const Icon(Icons.play_circle_fill),
+                      label: Text(tr('د ویډیو لینک پرانیزئ', 'بازکردن لینک ویدیو', 'Open video link')),
+                    ),
                 ],
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
@@ -931,8 +1101,8 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
   String selectedCurrency = 'AFN (افغاني)';
   String selectedProvince = 'کندهار (Kandahar)';
   String selectedAreaUnit = 'متر مربع (m²)';
-  String? pickedImageBase64;
-  String? pickedVideoName;
+  final List<XFile> pickedImages = [];
+  final List<XFile> pickedVideos = [];
   bool isSaving = false;
 
   final List<String> currencies = [
@@ -1003,40 +1173,44 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
   }
 
   Future<void> pickImage() async {
-    final picker = ImagePicker();
-    final XFile? file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 900,
-      maxHeight: 900,
-      imageQuality: 70,
+    final files = await ImagePicker().pickMultiImage(
+      maxWidth: 1400,
+      maxHeight: 1400,
+      imageQuality: 72,
     );
-    if (file != null) {
-      final bytes = await file.readAsBytes();
-      setState(() {
-        pickedImageBase64 = base64Encode(bytes);
-      });
+    if (files.isNotEmpty && mounted) {
+      setState(() => pickedImages.addAll(files));
     }
   }
 
   Future<void> pickVideo() async {
-    final picker = ImagePicker();
-    final XFile? file = await picker.pickVideo(source: ImageSource.gallery);
-    if (file != null) {
-      setState(() {
-        pickedVideoName = file.name;
-      });
+    final files = await ImagePicker().pickMultipleMedia();
+    if (files.isEmpty) return;
+    final videos = files.where((file) {
+      final mime = (file.mimeType ?? '').toLowerCase();
+      final name = file.name.toLowerCase();
+      return mime.startsWith('video/') ||
+          name.endsWith('.mp4') || name.endsWith('.mov') ||
+          name.endsWith('.m4v') || name.endsWith('.3gp') ||
+          name.endsWith('.webm') || name.endsWith('.mkv');
+    }).toList();
+    if (videos.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(tr(
-              'ویډیو انتخاب شوه! که غواړئ آنلاین هم وکتل شي، لاندې د ویډیو لینک (لکه YouTube/Drive) هم ورکولی شئ.',
-              'ویدیو انتخاب شد! برای نمایش آنلاین می‌توانید لینک ویدیو را نیز وارد کنید.',
-              'Video selected! You can also paste an online video link below.',
-            )),
-          ),
+          SnackBar(content: Text(tr('په انتخاب شويو فایلونو کې ویډیو نشته.', 'در فایل‌های انتخاب‌شده ویدیو نیست.', 'No video files were selected.'))),
         );
       }
+      return;
     }
+    if (mounted) setState(() => pickedVideos.addAll(videos));
+  }
+
+  Future<String> _uploadMedia(XFile file, String folder) async {
+    final safeName = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final path = '$folder/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+    final ref = FirebaseStorage.instance.ref().child(path);
+    await ref.putFile(File(file.path));
+    return ref.getDownloadURL();
   }
 
   Future<void> submit() async {
@@ -1056,6 +1230,16 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
           ? ''
           : '${areaCtrl.text.trim()} $selectedAreaUnit';
 
+      final imageUrls = <String>[];
+      final videoUrls = <String>[];
+
+      for (final file in pickedImages) {
+        imageUrls.add(await _uploadMedia(file, 'property_images'));
+      }
+      for (final file in pickedVideos) {
+        videoUrls.add(await _uploadMedia(file, 'property_videos'));
+      }
+
       await FirebaseFirestore.instance.collection('properties').add({
         'title': titleCtrl.text.trim(),
         'catKey': selectedCat,
@@ -1064,9 +1248,9 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
         'location': fullLocation,
         'area': fullArea,
         'desc': descCtrl.text.trim(),
-        'imageBase64': pickedImageBase64 ?? '',
+        'imageUrls': imageUrls,
+        'videoUrls': videoUrls,
         'videoUrl': videoLinkCtrl.text.trim(),
-        'videoFileName': pickedVideoName ?? '',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -1107,9 +1291,9 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
                 onPressed: pickImage,
                 icon: const Icon(Icons.photo_library),
                 label: Text(
-                  pickedImageBase64 != null
-                      ? tr('عکس انتخاب شو ✔', 'عکس انتخاب شد ✔', 'Photo Selected ✔')
-                      : tr('عکس انتخاب کړئ', 'انتخاب عکس', 'Pick Photo'),
+                  pickedImages.isNotEmpty
+                      ? tr('${pickedImages.length} عکسونه ټاکل شوي', '${pickedImages.length} عکس انتخاب شد', '${pickedImages.length} photos selected')
+                      : tr('څو عکسونه انتخاب کړئ', 'انتخاب چند عکس', 'Select multiple photos'),
                 ),
               ),
             ),
@@ -1119,20 +1303,54 @@ class _PropertyPostFormState extends State<PropertyPostForm> {
                 onPressed: pickVideo,
                 icon: const Icon(Icons.video_library),
                 label: Text(
-                  pickedVideoName != null
-                      ? tr('ویډیو انتخاب شوه ✔', 'ویدیو انتخاب شد ✔', 'Video Selected ✔')
-                      : tr('ویډیو انتخاب کړئ', 'انتخاب ویدیو', 'Pick Video'),
+                  pickedVideos.isNotEmpty
+                      ? tr('${pickedVideos.length} ویډیوګانې ټاکل شوې', '${pickedVideos.length} ویدیو انتخاب شد', '${pickedVideos.length} videos selected')
+                      : tr('څو ویډیوګانې انتخاب کړئ', 'انتخاب چند ویدیو', 'Select multiple videos'),
                 ),
               ),
             ),
           ],
         ),
-        if (pickedImageBase64 != null) ...[
+        if (pickedImages.isNotEmpty) ...[
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.memory(base64Decode(pickedImageBase64!), height: 150, fit: BoxFit.cover),
+          SizedBox(
+            height: 105,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: pickedImages.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) => Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(File(pickedImages[index].path), width: 105, height: 105, fit: BoxFit.cover),
+                  ),
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: InkWell(
+                      onTap: () => setState(() => pickedImages.removeAt(index)),
+                      child: const CircleAvatar(radius: 13, backgroundColor: Colors.red,
+                        child: Icon(Icons.close, size: 16, color: Colors.white)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
+        ],
+        if (pickedVideos.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ...pickedVideos.asMap().entries.map((entry) => ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.video_file),
+            title: Text(entry.value.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              icon: const Icon(Icons.close, color: Colors.red),
+              onPressed: () => setState(() => pickedVideos.removeAt(entry.key)),
+            ),
+          )),
         ],
         const SizedBox(height: 12),
         TextField(
