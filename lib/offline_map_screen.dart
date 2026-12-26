@@ -1,359 +1,340 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:latlong2/latlong.dart';
 
-class OfflineMapScreen extends StatefulWidget {
-  const OfflineMapScreen({super.key});
+class LandPoint {
+  final double xMeters; // Easting offset in meters (Kandahar local grid)
+  final double yMeters; // Northing offset in meters
+  final Offset screenOffset;
 
-  @override
-  State<OfflineMapScreen> createState() => _OfflineMapScreenState();
+  LandPoint({
+    required this.xMeters,
+    required this.yMeters,
+    required this.screenOffset,
+  });
 }
 
-class _OfflineMapScreenState extends State<OfflineMapScreen> {
-  final MapController _mapController = MapController();
+class OfflineLandMapScreen extends StatefulWidget {
+  final String lang;
 
-  // د کندهار ښار مرکز (شهیدانو چوک)
-  static const LatLng _kandaharCenter = LatLng(31.6133, 65.7101);
+  const OfflineLandMapScreen({super.key, required this.lang});
 
-  final List<LatLng> _points = [];
-  bool _isLocating = false;
-  String _selectedAreaPreset = 'کندهار ښار (مرکز)';
+  @override
+  State<OfflineLandMapScreen> createState() => _OfflineLandMapScreenState();
+}
 
-  final Map<String, LatLng> _kandaharAreas = {
-    'کندهار ښار (مرکز)': const LatLng(31.6133, 65.7101),
-    'عینو مېنه (Aino Mina)': const LatLng(31.6485, 65.8142),
-    'دامان ولسوالي': const LatLng(31.5650, 65.8450),
-    'ډنډ ولسوالي': const LatLng(31.5520, 65.6750),
-    'ارغنداب': const LatLng(31.6620, 65.6450),
-    'پنجوايي': const LatLng(31.5480, 65.4550),
-    'سپین بولدک': const LatLng(31.0120, 66.3950),
-  };
+class _OfflineLandMapScreenState extends State<OfflineLandMapScreen> {
+  final List<LandPoint> _points = [];
+  double _metersPerPixel = 0.5; // Default scale: 1 pixel = 0.5 meters
 
-  // د ځمکې مساحت محاسبه (په متر مربع کې - Spherical Excess / Shoelace Formula)
-  double _calculateAreaSqMeters(List<LatLng> coords) {
-    if (coords.length < 3) return 0.0;
-    const double earthRadius = 6378137.0; // متر
-    double total = 0.0;
+  // Standard Afghan Land Units:
+  // 1 Biswa = 100 sq.m (or 97.68 sq.m in some regions; 100 sq.m is standard municipal/engineering)
+  // 1 Jerib = 20 Biswa = 2000 sq.m
+  static const double sqMetersPerBiswa = 100.0;
+  static const double sqMetersPerJerib = 2000.0;
 
-    for (int i = 0; i < coords.length; i++) {
-      LatLng p1 = coords[i];
-      LatLng p2 = coords[(i + 1) % coords.length];
-
-      double lat1 = p1.latitude * math.pi / 180.0;
-      double lon1 = p1.longitude * math.pi / 180.0;
-      double lat2 = p2.latitude * math.pi / 180.0;
-      double lon2 = p2.longitude * math.pi / 180.0;
-
-      total += (lon2 - lon1) * (2 + math.sin(lat1) + math.sin(lat2));
-    }
-
-    return (total * earthRadius * earthRadius / 2.0).abs();
+  String _tr(String ps, String fa, String en) {
+    if (widget.lang == 'fa') return fa;
+    if (widget.lang == 'en') return en;
+    return ps;
   }
 
-  // د ځمکې د څلورو خواوو مجموعي اوږدوالی (محیط په متر)
-  double _calculatePerimeterMeters(List<LatLng> coords) {
-    if (coords.length < 2) return 0.0;
-    const Distance distance = Distance();
+  void _addPoint(TapDownDetails details) {
+    final Offset local = details.localPosition;
+    setState(() {
+      _points.add(
+        LandPoint(
+          xMeters: local.dx * _metersPerPixel,
+          yMeters: local.dy * _metersPerPixel,
+          screenOffset: local,
+        ),
+      );
+    });
+  }
+
+  double _calculatePolygonAreaSqMeters() {
+    if (_points.length < 3) return 0.0;
+    double area = 0.0;
+    for (int i = 0; i < _points.length; i++) {
+      final int j = (i + 1) % _points.length;
+      area += _points[i].xMeters * _points[j].yMeters;
+      area -= _points[j].xMeters * _points[i].yMeters;
+    }
+    return area.abs() / 2.0;
+  }
+
+  double _calculatePerimeterMeters() {
+    if (_points.length < 2) return 0.0;
     double perimeter = 0.0;
-    for (int i = 0; i < coords.length; i++) {
-      LatLng p1 = coords[i];
-      LatLng p2 = coords[(i + 1) % coords.length];
-      if (coords.length == 2 && i == 1) break;
-      perimeter += distance.as(LengthUnit.Meter, p1, p2);
+    for (int i = 0; i < _points.length; i++) {
+      final int j = (i + 1) % _points.length;
+      if (_points.length == 2 && i == 1) break;
+      final double dx = _points[j].xMeters - _points[i].xMeters;
+      final double dy = _points[j].yMeters - _points[i].yMeters;
+      perimeter += math.sqrt(dx * dx + dy * dy);
     }
     return perimeter;
   }
 
-  // د GPS له لارې زما اوسنی موقعیت موندل (بې له انټرنیټه هم کار کوي)
-  Future<void> _goToCurrentLocation() async {
-    setState(() => _isLocating = true);
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _showSnack('مهرباني وکړئ د موبایل GPS / Location چالان کړئ.');
-        setState(() => _isLocating = false);
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          _showSnack('د موقعیت اجازه ورنکړل شوه.');
-          setState(() => _isLocating = false);
-          return;
-        }
-      }
-
-      Position pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
-      LatLng myLatLng = LatLng(pos.latitude, pos.longitude);
-      _mapController.move(myLatLng, 17.5);
-    } catch (e) {
-      _showSnack('موقعیت ونه موندل شو: GPS وګورئ.');
-    } finally {
-      if (mounted) setState(() => _isLocating = false);
-    }
-  }
-
-  void _addCurrentGpsCorner() async {
-    try {
-      Position pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-      );
-      setState(() {
-        _points.add(LatLng(pos.latitude, pos.longitude));
-      });
-      _mapController.move(LatLng(pos.latitude, pos.longitude), 18.0);
-    } catch (_) {
-      _showSnack('د GPS نقطه ثبت نشوه، لومړی GPS چالان کړئ.');
-    }
-  }
-
-  void _showSnack(String msg) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg, textDirection: TextDirection.rtl)),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    double sqMeters = _calculateAreaSqMeters(_points);
-    double biswa = sqMeters / 100.0; // ۱ بسوه = ۱۰۰ متر مربع
-    double jerib = sqMeters / 2000.0; // ۱ جریب = ۲۰۰۰ متر مربع (۲۰ بسوې)
-    double perimeter = _calculatePerimeterMeters(_points);
+    final double areaSqM = _calculatePolygonAreaSqMeters();
+    final double areaBiswa = areaSqM / sqMetersPerBiswa;
+    final double areaJerib = areaSqM / sqMetersPerJerib;
+    final double perimeter = _calculatePerimeterMeters();
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF0D1B2A),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF1B263B),
-          title: const Text(
-            'نقشه او د ځمکې متراژ',
-            style: TextStyle(
-              color: Color(0xFFE0A96D),
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-          actions: [
-            if (_points.isNotEmpty)
-              IconButton(
-                tooltip: 'وروستۍ نقطه پاکول',
-                icon: const Icon(Icons.undo, color: Colors.white),
-                onPressed: () => setState(() => _points.removeLast()),
-              ),
-            if (_points.isNotEmpty)
-              IconButton(
-                tooltip: 'ټول پاکول',
-                icon: const Icon(Icons.delete_forever, color: Colors.redAccent),
-                onPressed: () => setState(() => _points.clear()),
-              ),
-          ],
-        ),
-        body: Column(
-          children: [
-            // د کندهار د مشهورو سیمو چټک انتخاب
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              color: const Color(0xFF1B263B),
-              child: Row(
-                children: [
-                  const Icon(Icons.location_city, color: Color(0xFFE0A96D), size: 20),
-                  const SizedBox(width: 8),
-                  const Text('سیمه:', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButton<String>(
-                      value: _selectedAreaPreset,
-                      isExpanded: true,
-                      dropdownColor: const Color(0xFF1B263B),
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      underline: const SizedBox(),
-                      items: _kandaharAreas.keys.map((String area) {
-                        return DropdownMenuItem<String>(
-                          value: area,
-                          child: Text(area),
-                        );
-                      }).toList(),
-                      onChanged: (String? newVal) {
-                        if (newVal != null) {
-                          setState(() => _selectedAreaPreset = newVal);
-                          _mapController.move(_kandaharAreas[newVal]!, 15.0);
-                        }
-                      },
-                    ),
-                  ),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE0A96D),
-                      foregroundColor: const Color(0xFF0D1B2A),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    ),
-                    onPressed: _isLocating ? null : _goToCurrentLocation,
-                    icon: const Icon(Icons.my_location, size: 18),
-                    label: const Text('زما ځای', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-
-            // نقشه (آنلاین خلاصېږي او آفلاین هم د GPS نقطو متراژ کوي)
-            Expanded(
-              child: Stack(
-                children: [
-                  FlutterMap(
-                    mapController: _mapController,
-                    options: MapOptions(
-                      initialCenter: _kandaharCenter,
-                      initialZoom: 14.0,
-                      onTap: (tapPosition, point) {
-                        setState(() {
-                          _points.add(point);
-                        });
-                      },
-                    ),
-                    children: [
-                      TileLayer(
-                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.shariparakhtia.app',
-                      ),
-                      if (_points.length >= 3)
-                        PolygonLayer(
-                          polygons: [
-                            Polygon(
-                              points: _points,
-                              color: const Color(0xFFE0A96D).withOpacity(0.35),
-                              borderColor: const Color(0xFFE0A96D),
-                              borderStrokeWidth: 3,
-                            ),
-                          ],
-                        ),
-                      if (_points.length == 2)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: _points,
-                              color: const Color(0xFFE0A96D),
-                              strokeWidth: 3,
-                            ),
-                          ],
-                        ),
-                      MarkerLayer(
-                        markers: _points.asMap().entries.map((entry) {
-                          int idx = entry.key + 1;
-                          return Marker(
-                            point: entry.value,
-                            width: 34,
-                            height: 34,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0D1B2A),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFFE0A96D), width: 2),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                '$idx',
-                                style: const TextStyle(
-                                  color: Color(0xFFE0A96D),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0D1B2A).withOpacity(0.85),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Text(
-                        'پر نقشه د ځمکې پر کونجونو ګوته ووهئ یا پر ځمکه وګرځئ او "د GPS کونج ثبت" ووهئ.',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 12,
-                    left: 12,
-                    child: FloatingActionButton.extended(
-                      backgroundColor: const Color(0xFFE0A96D),
-                      foregroundColor: const Color(0xFF0D1B2A),
-                      onPressed: _addCurrentGpsCorner,
-                      icon: const Icon(Icons.add_location_alt),
-                      label: const Text(
-                        'د GPS کونج ثبت',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // د متراژ او مساحت پایلې (متر مربع، بسوه، جریب او محیط)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Color(0xFF1B263B),
-                border: Border(top: BorderSide(color: Color(0xFFE0A96D), width: 1.5)),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildStatBox('متر مربع (m²)', sqMeters.toStringAsFixed(1)),
-                      _buildStatBox('بسوه', biswa.toStringAsFixed(2)),
-                      _buildStatBox('جریب', jerib.toStringAsFixed(3)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'د ځمکې د څلورو خواوو مجموعي اوږدوالی (محیط): ${perimeter.toStringAsFixed(1)} متر',
-                    style: const TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatBox(String label, String value) {
     return Column(
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            color: Color(0xFFE0A96D),
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          color: Colors.teal.shade50,
+          child: Row(
+            children: [
+              const Icon(Icons.offline_pin, color: Colors.teal),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _tr(
+                    'آفلاین نقشه (کندهار) - د ځمکې کونجونه په نقشه کې لمس کړئ',
+                    'نقشه آفلاین (قندهار) - گوشه‌های زمین را روی نقشه لمس کنید',
+                    'Offline Map (Kandahar) - Tap plot corners on the grid',
+                  ),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ),
+              IconButton(
+                tooltip: _tr('وروستی ټکی پاکول', 'حذف آخرین نقطه', 'Undo Point'),
+                icon: const Icon(Icons.undo, color: Colors.orange),
+                onPressed: _points.isEmpty
+                    ? null
+                    : () => setState(() => _points.removeLast()),
+              ),
+              IconButton(
+                tooltip: _tr('ټول پاکول', 'پاک کردن همه', 'Clear All'),
+                icon: const Icon(Icons.delete_forever, color: Colors.red),
+                onPressed: _points.isEmpty
+                    ? null
+                    : () => setState(() => _points.clear()),
+              ),
+            ],
           ),
         ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          child: Row(
+            children: [
+              Text(
+                _tr('مقیاس (Scale):', 'مقیاس (Scale):', 'Map Scale:'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              Expanded(
+                child: Slider(
+                  value: _metersPerPixel,
+                  min: 0.1,
+                  max: 2.0,
+                  divisions: 19,
+                  label: '${_metersPerPixel.toStringAsFixed(1)} m/px',
+                  onChanged: (val) {
+                    setState(() {
+                      _metersPerPixel = val;
+                      for (int i = 0; i < _points.length; i++) {
+                        final off = _points[i].screenOffset;
+                        _points[i] = LandPoint(
+                          xMeters: off.dx * _metersPerPixel,
+                          yMeters: off.dy * _metersPerPixel,
+                          screenOffset: off,
+                        );
+                      }
+                    });
+                  },
+                ),
+              ),
+              Text('${_metersPerPixel.toStringAsFixed(1)} m/px', style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: GestureDetector(
+            onTapDown: _addPoint,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8F5E9),
+                border: Border.all(color: Colors.teal.shade700, width: 2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: CustomPaint(
+                painter: _OfflineLandPainter(
+                  points: _points,
+                  metersPerPixel: _metersPerPixel,
+                ),
+                size: Size.infinite,
+              ),
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 8,
+                offset: const Offset(0, -2),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _unitBox(
+                    _tr('متر مربع', 'متر مربع', 'Sq. Meters'),
+                    '${areaSqM.toStringAsFixed(2)} m²',
+                    Colors.teal,
+                  ),
+                  _unitBox(
+                    _tr('بسوه (100m²)', 'بسوه (100m²)', 'Biswa'),
+                    areaBiswa.toStringAsFixed(3),
+                    Colors.orange.shade800,
+                  ),
+                  _unitBox(
+                    _tr('جریب (2000m²)', 'جریب (2000m²)', 'Jerib'),
+                    areaJerib.toStringAsFixed(4),
+                    Colors.indigo,
+                  ),
+                ],
+              ),
+              const Divider(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _tr('د ځمکې محیط (Perimeter):', 'محیط زمین:', 'Perimeter:'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    '${perimeter.toStringAsFixed(2)} m',
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.teal),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
+
+  Widget _unitBox(String label, String value, Color color) {
+    return Column(
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
+        ),
+      ],
+    );
+  }
+}
+
+class _OfflineLandPainter extends CustomPainter {
+  final List<LandPoint> points;
+  final double metersPerPixel;
+
+  _OfflineLandPainter({required this.points, required this.metersPerPixel});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Draw offline survey grid
+    final Paint gridPaint = Paint()
+      ..color = Colors.teal.withOpacity(0.18)
+      ..strokeWidth = 1.0;
+
+    const double step = 30.0;
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
+    for (double y = 0; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    // Draw Kandahar Sector Watermark
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: 'KANDAHAR OFFLINE SURVEY GRID (31.6289° N, 65.7372° E)',
+        style: TextStyle(color: Colors.teal.withOpacity(0.35), fontSize: 10, fontWeight: FontWeight.bold),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(canvas, const Offset(10, 10));
+
+    if (points.isEmpty) return;
+
+    // Draw Polygon Fill
+    if (points.length >= 3) {
+      final Path polygonPath = Path()
+        ..moveTo(points.first.screenOffset.dx, points.first.screenOffset.dy);
+      for (int i = 1; i < points.length; i++) {
+        polygonPath.lineTo(points[i].screenOffset.dx, points[i].screenOffset.dy);
+      }
+      polygonPath.close();
+
+      final Paint fillPaint = Paint()
+        ..color = Colors.teal.withOpacity(0.25)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(polygonPath, fillPaint);
+    }
+
+    // Draw Boundary Lines and Segment Lengths
+    final Paint linePaint = Paint()
+      ..color = Colors.teal.shade900
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+
+    for (int i = 0; i < points.length; i++) {
+      final int j = (i + 1) % points.length;
+      if (points.length == 1) break;
+      if (points.length == 2 && i == 1) break;
+
+      final Offset p1 = points[i].screenOffset;
+      final Offset p2 = points[j].screenOffset;
+      canvas.drawLine(p1, p2, linePaint);
+
+      final double dx = points[j].xMeters - points[i].xMeters;
+      final double dy = points[j].yMeters - points[i].yMeters;
+      final double dist = math.sqrt(dx * dx + dy * dy);
+
+      final Offset mid = Offset((p1.dx + p2.dx) / 2, (p1.dy + p2.dy) / 2);
+      final labelPainter = TextPainter(
+        text: TextSpan(
+          text: '${dist.toStringAsFixed(1)}m',
+          style: const TextStyle(
+            color: Colors.black,
+            backgroundColor: Colors.white70,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      );
+      labelPainter.layout();
+      labelPainter.paint(canvas, mid);
+    }
+
+    // Draw Corner Markers
+    final Paint pointPaint = Paint()..color = Colors.red.shade700;
+    for (int i = 0; i < points.length; i++) {
+      canvas.drawCircle(points[i].screenOffset, 6.0, pointPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _OfflineLandPainter oldDelegate) => true;
 }
