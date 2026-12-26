@@ -290,8 +290,8 @@ class _MainScreenState extends State<MainScreen> {
 
     final List<Widget> pages = [
       buildExplore(),
-      const EngineeringCalculatorScreen(),
-      const OfflineMapScreen(),
+       EngineeringCalculatorScreen(),
+       OfflineMapScreen(),
       if (isAdmin) buildSubmitProperty(),
       if (isSuperAdmin) buildSuperAdminPanel(),
       buildAccountPage(),
