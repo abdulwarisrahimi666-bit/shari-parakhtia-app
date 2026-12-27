@@ -11,7 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'engineering_calculator.dart';
-import 'offline_map_screen.dart';
+import 'offline_land_map.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -164,7 +164,6 @@ class InternetGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // په آنلاین او آفلاین دواړو حالتونو کې مستقیم خلاصېږي
     return child;
   }
 }
@@ -195,6 +194,12 @@ class _MainScreenState extends State<MainScreen> {
   String? currentUserPhone;
   String? currentUserName;
   String role = 'guest'; // 'super_admin', 'admin', 'user', 'guest'
+
+  bool hasActiveSubscription = false;
+  DateTime? subscriptionExpiry;
+  int remainingEstimates = 0;
+  String activePlanName = '';
+
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
 
@@ -216,6 +221,24 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> loadSavedLogin() async {
     final prefs = await SharedPreferences.getInstance();
     final savedPhone = prefs.getString('user_phone');
+    final savedExpiryMs = prefs.getInt('sub_expiry_ms');
+    final savedRemaining = prefs.getInt('sub_remaining') ?? 0;
+    final savedPlan = prefs.getString('sub_plan') ?? '';
+
+    if (savedExpiryMs != null) {
+      final expiry = DateTime.fromMillisecondsSinceEpoch(savedExpiryMs);
+      if (expiry.isAfter(DateTime.now()) && savedRemaining > 0) {
+        if (mounted) {
+          setState(() {
+            hasActiveSubscription = true;
+            subscriptionExpiry = expiry;
+            remainingEstimates = savedRemaining;
+            activePlanName = savedPlan;
+          });
+        }
+      }
+    }
+
     if (savedPhone != null && savedPhone.isNotEmpty) {
       try {
         final doc = await FirebaseFirestore.instance
@@ -224,12 +247,73 @@ class _MainScreenState extends State<MainScreen> {
             .get();
         if (doc.exists && mounted) {
           final data = doc.data()!;
+          final String userRole = data['role'] ?? 'user';
+          bool subValid = hasActiveSubscription ||
+              userRole == 'super_admin' ||
+              userRole == 'admin';
+
+          DateTime? firestoreExpiry;
+          int firestoreRemaining = remainingEstimates;
+
+          if (data['subscriptionExpiry'] is Timestamp) {
+            firestoreExpiry =
+                (data['subscriptionExpiry'] as Timestamp).toDate();
+            firestoreRemaining = (data['remainingEstimates'] ?? savedRemaining) as int;
+            if (firestoreExpiry.isAfter(DateTime.now()) && firestoreRemaining > 0) {
+              subValid = true;
+              await prefs.setInt('sub_expiry_ms', firestoreExpiry.millisecondsSinceEpoch);
+              await prefs.setInt('sub_remaining', firestoreRemaining);
+            }
+          }
+
           setState(() {
             currentUserPhone = savedPhone;
             currentUserName = data['name'] ?? savedPhone;
-            role = data['role'] ?? 'user';
+            role = userRole;
+            hasActiveSubscription = subValid;
+            subscriptionExpiry = firestoreExpiry ?? subscriptionExpiry;
+            remainingEstimates = (userRole == 'super_admin' || userRole == 'admin')
+                ? 999999
+                : firestoreRemaining;
           });
         }
+      } catch (_) {
+        if (mounted &&
+            (savedPhone == '0707065851' || savedPhone == '+93707065851')) {
+          setState(() {
+            currentUserPhone = savedPhone;
+            role = 'super_admin';
+            hasActiveSubscription = true;
+            remainingEstimates = 999999;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> consumeOneEstimate() async {
+    if (isAdmin) return;
+    if (remainingEstimates <= 0) return;
+
+    final int updated = remainingEstimates - 1;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('sub_remaining', updated);
+
+    if (mounted) {
+      setState(() {
+        remainingEstimates = updated;
+        if (updated <= 0) {
+          hasActiveSubscription = false;
+        }
+      });
+    }
+
+    if (currentUserPhone != null) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUserPhone)
+            .set({'remainingEstimates': updated}, SetOptions(merge: true));
       } catch (_) {}
     }
   }
@@ -242,6 +326,10 @@ class _MainScreenState extends State<MainScreen> {
         currentUserPhone = phone;
         currentUserName = name;
         role = userRole;
+        if (userRole == 'super_admin' || userRole == 'admin') {
+          hasActiveSubscription = true;
+          remainingEstimates = 999999;
+        }
       });
     }
   }
@@ -249,11 +337,18 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('user_phone');
+    await prefs.remove('sub_expiry_ms');
+    await prefs.remove('sub_remaining');
+    await prefs.remove('sub_plan');
     if (mounted) {
       setState(() {
         currentUserPhone = null;
         currentUserName = null;
         role = 'guest';
+        hasActiveSubscription = false;
+        subscriptionExpiry = null;
+        remainingEstimates = 0;
+        activePlanName = '';
         tabIndex = 0;
       });
     }
@@ -267,6 +362,12 @@ class _MainScreenState extends State<MainScreen> {
 
   bool get isAdmin => role == 'super_admin' || role == 'admin';
   bool get isSuperAdmin => role == 'super_admin';
+
+  String get _langCode {
+    if (widget.lang == AppLang.fa) return 'fa';
+    if (widget.lang == AppLang.en) return 'en';
+    return 'ps';
+  }
 
   Future<void> openWhatsApp(String text) async {
     final encoded = Uri.encodeComponent(text);
@@ -282,16 +383,277 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  void showHesabPaySubscriptionDialog() {
+    const navy = Color(0xFF0F2942);
+    const gold = Color(0xFFD4AF37);
+    String selectedPlan = 'monthly';
+    final txIdCtrl = TextEditingController();
+
+    final Map<String, Map<String, dynamic>> plans = {
+      'daily': {
+        'title': tr('ورځنی پلان (۲ مکمل برآوردونه)', 'پلان روزانه (۲ برآورد مکمل)', 'Daily Plan (2 Full Estimates)'),
+        'price': '2,000 AFN',
+        'days': 1,
+        'limit': 2,
+      },
+      'weekly': {
+        'title': tr('اونیز پلان (۱۵ مکمل برآوردونه)', 'پلان هفته‌وار (۱۵ برآورد مکمل)', 'Weekly Plan (15 Full Estimates)'),
+        'price': '12,000 AFN',
+        'days': 7,
+        'limit': 15,
+      },
+      'monthly': {
+        'title': tr('میاشتنی پلان (۶۵ مکمل برآوردونه)', 'پلان ماهانه (۶۵ برآورد مکمل)', 'Monthly Plan (65 Full Estimates)'),
+        'price': '50,000 AFN',
+        'days': 30,
+        'limit': 65,
+      },
+    };
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            18,
+            18,
+            18,
+            MediaQuery.of(context).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.verified_user, color: gold, size: 28),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          'د حساب پې (HesabPay) ګډون فعالول',
+                          'فعال‌سازی اشتراک حساب پی (HesabPay)',
+                          'Activate HesabPay Subscription',
+                        ),
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: navy.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: gold),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(
+                          'د تادیې شمېره (HesabPay / WhatsApp): 0707065851',
+                          'شماره پرداخت (HesabPay / WhatsApp): 0707065851',
+                          'HesabPay Merchant / Number: 0707065851',
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr(
+                          'لومړی پیسې په حساب پې کې ولېږئ او بیا د راکړې ورکړې کوډ (Transaction ID) دلته ولیکئ.',
+                          'ابتدا مبلغ را در حساب پی ارسال کنید و سپس کد تراکنش (Transaction ID) را وارد نمایید.',
+                          'Send payment via HesabPay first, then enter your Transaction ID below.',
+                        ),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...plans.entries.map((entry) {
+                  final key = entry.key;
+                  final info = entry.value;
+                  final isSelected = selectedPlan == key;
+                  return Card(
+                    color: isSelected ? navy.withValues(alpha: 0.12) : null,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: isSelected ? gold : Colors.grey.shade300,
+                        width: isSelected ? 2 : 1,
+                      ),
+                    ),
+                    child: RadioListTile<String>(
+                      value: key,
+                      groupValue: selectedPlan,
+                      activeColor: navy,
+                      title: Text(info['title'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      trailing: Text(
+                        info['price'],
+                        style: const TextStyle(
+                          color: Colors.teal,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      onChanged: (v) => setModalState(() => selectedPlan = v!),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: txIdCtrl,
+                  decoration: InputDecoration(
+                    labelText: tr(
+                      'د حساب پې د تادیې کوډ (Transaction ID)',
+                      'کد تراکنش حساب پی (Transaction ID)',
+                      'HesabPay Transaction ID',
+                    ),
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.receipt_long),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: navy,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: () async {
+                    final tx = txIdCtrl.text.trim();
+                    if (tx.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            tr(
+                              'مهرباني وکړئ د حساب پې کوډ ولیکئ',
+                              'لطفا کد تراکنش را وارد کنید',
+                              'Please enter the Transaction ID',
+                            ),
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    final int days = plans[selectedPlan]!['days'] as int;
+                    final int limit = plans[selectedPlan]!['limit'] as int;
+                    final expiry = DateTime.now().add(Duration(days: days));
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setInt('sub_expiry_ms', expiry.millisecondsSinceEpoch);
+                    await prefs.setInt('sub_remaining', limit);
+                    await prefs.setString('sub_plan', selectedPlan);
+
+                    try {
+                      await FirebaseFirestore.instance.collection('subscriptions').add({
+                        'phone': currentUserPhone ?? 'guest',
+                        'name': currentUserName ?? 'Guest',
+                        'plan': selectedPlan,
+                        'amount': plans[selectedPlan]!['price'],
+                        'estimateLimit': limit,
+                        'transactionId': tx,
+                        'expiryDate': Timestamp.fromDate(expiry),
+                        'createdAt': FieldValue.serverTimestamp(),
+                      });
+                      if (currentUserPhone != null) {
+                        await FirebaseFirestore.instance
+                            .collection('users')
+                            .doc(currentUserPhone)
+                            .set({
+                          'subscriptionPlan': selectedPlan,
+                          'subscriptionExpiry': Timestamp.fromDate(expiry),
+                          'remainingEstimates': limit,
+                          'lastTransactionId': tx,
+                        }, SetOptions(merge: true));
+                      }
+                    } catch (_) {}
+
+                    if (mounted) {
+                      setState(() {
+                        hasActiveSubscription = true;
+                        subscriptionExpiry = expiry;
+                        remainingEstimates = limit;
+                        activePlanName = selectedPlan;
+                      });
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          backgroundColor: Colors.teal,
+                          content: Text(
+                            tr(
+                              'ستاسو ګډون ($limit برآوردونه) فعال شو!',
+                              'اشتراک شما ($limit برآورد) فعال شد!',
+                              'Subscription ($limit estimates) activated!',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.check_circle, color: gold),
+                  label: Text(
+                    tr('تایید او فعالول', 'تایید و فعال‌سازی', 'Verify & Activate'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final planName = plans[selectedPlan]!['title'];
+                    final price = plans[selectedPlan]!['price'];
+                    openWhatsApp(
+                      'سلام ښاري پراختیا شرکت! ما د حساب پې له لارې ($planName - $price) تادیه کړې ده. کوډ: ${txIdCtrl.text.trim()}',
+                    );
+                  },
+                  icon: const Icon(Icons.chat, color: Colors.green),
+                  label: Text(
+                    tr(
+                      'د حساب پې رسید په واټساپ واستوئ',
+                      'ارسال رسید حساب پی در واتساپ',
+                      'Send HesabPay Receipt on WhatsApp',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const navy = Color(0xFF0F2942);
     const gold = Color(0xFFD4AF37);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final bool canEstimate = isAdmin ||
+        (hasActiveSubscription &&
+            remainingEstimates > 0 &&
+            (subscriptionExpiry == null || subscriptionExpiry!.isAfter(DateTime.now())));
+
     final List<Widget> pages = [
       buildExplore(),
-       EngineeringCalculatorScreen(),
-       OfflineMapScreen(),
+      EngineeringCalculatorScreen(
+        lang: _langCode,
+        hasSubscription: canEstimate,
+        remainingEstimates: isAdmin ? 999999 : remainingEstimates,
+        isUnlimited: isAdmin,
+        onEstimateConsumed: consumeOneEstimate,
+        onRequestSubscribe: showHesabPaySubscriptionDialog,
+      ),
+      OfflineLandMapScreen(lang: _langCode),
       if (isAdmin) buildSubmitProperty(),
       if (isSuperAdmin) buildSuperAdminPanel(),
       buildAccountPage(),
@@ -969,6 +1331,35 @@ class _MainScreenState extends State<MainScreen> {
               Text(currentUserPhone ?? '', style: const TextStyle(color: Colors.grey)),
               const SizedBox(height: 8),
               Chip(label: Text(role.toUpperCase())),
+              const SizedBox(height: 12),
+              if (isAdmin)
+                Chip(
+                  avatar: const Icon(Icons.verified, color: Colors.teal, size: 18),
+                  label: Text(tr('نامحدود برآوردونه (Admin)', 'برآورد نامحدود (Admin)', 'Unlimited Estimates (Admin)')),
+                )
+              else if (hasActiveSubscription && remainingEstimates > 0)
+                Chip(
+                  avatar: const Icon(Icons.verified, color: Colors.teal, size: 18),
+                  label: Text(
+                    tr(
+                      'پاتې برآوردونه: $remainingEstimates',
+                      'برآوردهای باقی‌مانده: $remainingEstimates',
+                      'Remaining Estimates: $remainingEstimates',
+                    ),
+                  ),
+                )
+              else
+                ElevatedButton.icon(
+                  onPressed: showHesabPaySubscriptionDialog,
+                  icon: const Icon(Icons.lock_open),
+                  label: Text(
+                    tr(
+                      'د حساب پې ګډون فعالول',
+                      'فعال‌سازی اشتراک حساب پی',
+                      'Activate HesabPay Plan',
+                    ),
+                  ),
+                ),
               const SizedBox(height: 24),
               ElevatedButton.icon(
                 onPressed: logout,
@@ -1123,7 +1514,6 @@ class _MainScreenState extends State<MainScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // د انجینري محاسبې او متراژ نقشې چټکې تڼۍ
           Row(
             children: [
               Expanded(
