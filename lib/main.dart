@@ -11,7 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'engineering_calculator.dart';
-import 'offline_land_map.dart';
+import 'offline_map_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -653,7 +653,7 @@ class _MainScreenState extends State<MainScreen> {
         onEstimateConsumed: consumeOneEstimate,
         onRequestSubscribe: showHesabPaySubscriptionDialog,
       ),
-      OfflineLandMapScreen(lang: _langCode),
+      const OfflineMapScreen(),
       if (isAdmin) buildSubmitProperty(),
       if (isSuperAdmin) buildSuperAdminPanel(),
       buildAccountPage(),
