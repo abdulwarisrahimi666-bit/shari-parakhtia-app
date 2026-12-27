@@ -656,7 +656,7 @@ class _MainScreenState extends State<MainScreen> {
         onEstimateConsumed: consumeOneEstimate,
         onRequestSubscribe: showHesabPaySubscriptionDialog,
       ),
-      OfflineMapScreen(),
+      OfflineLandMapScreen(lang: _langCode),
       if (isAdmin) buildSubmitProperty(),
       if (isSuperAdmin) buildSuperAdminPanel(),
       buildAccountPage(),
