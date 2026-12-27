@@ -494,8 +494,11 @@ class _MainScreenState extends State<MainScreen> {
                       value: key,
                       groupValue: selectedPlan,
                       activeColor: navy,
-                      title: Text(info['title'], style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      trailing: Text(
+                      title: Text(
+                        info['title'],
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      ),
+                      subtitle: Text(
                         info['price'],
                         style: const TextStyle(
                           color: Colors.teal,
@@ -653,7 +656,7 @@ class _MainScreenState extends State<MainScreen> {
         onEstimateConsumed: consumeOneEstimate,
         onRequestSubscribe: showHesabPaySubscriptionDialog,
       ),
-      const OfflineMapScreen(),
+      OfflineMapScreen(),
       if (isAdmin) buildSubmitProperty(),
       if (isSuperAdmin) buildSuperAdminPanel(),
       buildAccountPage(),
